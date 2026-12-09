@@ -2,7 +2,7 @@
 
 Direciona os convidados de uma igreja para a célula certa, em minutos.
 
-Depois do culto, a equipe de integração (o "Join") recebe os visitantes e preenche um formulário com os dados de cada um. O programa lê esses dados, sugere as células mais adequadas com o motivo de cada sugestão, a equipe aprova com um clique e o líder da célula recebe a mensagem pronta para fazer o primeiro contato. Depois, o programa acompanha se o contato aconteceu.
+Depois do culto, a equipe de integração (o "Join") recebe os visitantes e preenche um formulário com os dados de cada um. O programa sugere as células mais adequadas, com o motivo de cada sugestão, e envia o convidado à rede da melhor delas. O supervisor daquela célula aprova com um clique, e o líder recebe a mensagem pronta para fazer o primeiro contato. Depois, o programa acompanha se o contato aconteceu.
 
 O repositório se chama `join-celulas`; a pasta local, `05-join-celulas`.
 
@@ -17,7 +17,21 @@ O repositório se chama `join-celulas`; a pasta local, `05-join-celulas`.
 2. Os dados ficam guardados nessa plataforma. Uma pessoa paga escolhe a célula de cada convidado.
 3. Os líderes estão cadastrados em um aplicativo, com nome, celular e e-mail, e recebem os convidados.
 
-A hierarquia: **supervisor** acompanha várias células; cada **célula** tem um **líder** e **auxiliares** (futuros líderes). O supervisor fala com líderes e auxiliares, quase nunca com os membros.
+A hierarquia: a igreja tem várias **redes** (Branca, Azul, Laranja...); em cada rede, **supervisores** acompanham várias células; cada **célula** tem um **líder** e **auxiliares** (futuros líderes). O supervisor fala com líderes e auxiliares, quase nunca com os membros.
+
+## Como vai funcionar (decidido em 09/12)
+
+1. **O Join cadastra** o convidado (ou importa a planilha).
+2. **O programa sugere** as melhores células, com o motivo.
+3. **A rede do convidado é a rede da melhor célula.** Não depende de um mapa "região → rede": se as redes forem regionais, cai na rede da região; se elas se misturam no mapa, cai na que tem a melhor célula.
+4. **O supervisor daquela célula aprova** com um clique, escolhe outra célula da lista ou recusa. Na recusa, a próxima sugestão vai para o supervisor dela, que pode ser de outra rede.
+5. **O líder recebe** a mensagem pronta no WhatsApp. Ele ou um auxiliar registram o contato.
+6. **Sem contato em 48 horas**, o supervisor é avisado.
+7. **O Join cuida da fila manual**: quem não teve nenhuma célula adequada.
+
+**Acompanhamento mensal (ideia do Lucas):** no começo de cada mês, o líder informa quantos membros ativos a célula tem e, se quiser, de quem ela mais precisa (homens ou mulheres), para cuidar do equilíbrio e do engajamento do grupo. Isso pesa nas sugestões, mas não exclui ninguém.
+
+**Auxiliares não aprovam.** Uma aprovação a mais atrasaria o primeiro contato, que é o que segura o convidado. Em vez disso, o auxiliar vê os convidados da célula e pode registrar o contato: o líder consegue delegar a ligação, e o auxiliar treina para liderar.
 
 ## O que o formulário coleta
 
@@ -41,11 +55,12 @@ O endereço pode ser de casa, do trabalho ou perto da sede: a pessoa escolhe ond
 2. **Motivo explicado.** Cada sugestão diz por que: "a 1,2 km, quarta-feira, jovens casados, líder com 2 convidados neste mês".
 3. **Carga equilibrada.** Leva em conta quantos convidados cada líder recebeu, para ninguém ficar sobrecarregado.
 4. **Acompanhamento.** O líder confirma o contato; se não confirmar em 48 horas, o programa avisa o supervisor ou sugere outra célula.
-5. **Uma pessoa decide.** O programa sugere e a equipe aprova. O automático só liga quando as sugestões provarem que acertam.
+5. **Quem conhece a célula decide.** O programa sugere e o supervisor da célula aprova. O automático só liga quando as sugestões provarem que acertam.
+6. **A célula diz do que precisa.** O acompanhamento mensal do líder entra na conta.
 
 ## Decisões
 
-- **Núcleo em Python, sem servidor no começo.** As regras ficam numa biblioteca testada, usada primeiro pela linha de comando.
+- **Núcleo em Python, sem servidor no começo.** As regras ficam numa biblioteca testada, usada primeiro pela linha de comando. Com supervisores e líderes usando, o programa vira um site hospedado (etapa C).
 - **Não depender das respostas da igreja.** Pedido do Lucas (09/12): fazer a melhor versão possível qualquer que seja o cenário. Cada ponto incerto tem um caminho que funciona sozinho, listado em "Cenários cobertos".
 - **Banco:** SQLite com SQL escrito à mão. Se o programa for hospedado para várias pessoas usarem, PostgreSQL.
 - **Interface:** FastAPI com HTML, CSS e JavaScript, sem framework, como no typelead.
@@ -69,6 +84,7 @@ Depois, **pontos** (sessão 65): entre as possíveis, qual é melhor, num custo 
 - Cada ressalva soma uma distância fixa: público vizinho 4 km, dia fora da preferência 3 km, outra cidade 10 km.
 - Cada convidado recebido pelo líder nos últimos 30 dias soma 0,5 km.
 - Acima de 15 km ou de 20 km equivalentes, a célula não é sugerida.
+- Acompanhamento mensal (sessão 68): cada membro ativo acima do tamanho ideal (12, ajustável) soma 0,5 km; se a célula pediu o sexo oposto ao do convidado, soma 2 km; atualização com mais de 45 dias não conta, e o supervisor vê o aviso.
 
 O campus ficou de fora: o próprio formulário diz que o endereço escolhido decide o campus, e a distância já cobre isso.
 
@@ -78,11 +94,14 @@ Se nenhuma célula passar nos filtros, o convidado vai para a fila de "direciona
 
 | Tabela | O que guarda |
 | --- | --- |
-| `pessoas` | Supervisores, líderes e auxiliares: nome, celular, e-mail |
-| `celulas` | Nome, líder, supervisor, campus, dia, horário, endereço, coordenadas, público, só mulheres/homens, vagas, ativa |
-| `convidados` | Os dados do formulário, já validados, com a data de cadastro |
-| `sugestoes` | As células sugeridas para cada convidado, com pontos e motivo |
-| `direcionamentos` | A célula escolhida, quem aprovou, quando o líder foi avisado e quando confirmou o contato |
+| `redes` | Nome da rede |
+| `pessoas` | Supervisores, líderes e auxiliares: nome, celular, e-mail; identificadas pelo telefone |
+| `celulas` | Rede, líder, supervisor, campus, dia, horário, endereço, coordenadas, público, só mulheres/homens, vagas, ativa |
+| `auxiliares` | Quem auxilia cada célula |
+| `acompanhamentos` | Um por célula e mês: membros ativos e de quem a célula mais precisa |
+| `convidados` | Os dados do formulário, já validados; o mesmo telefone em 30 dias é a mesma visita |
+| `sugestoes` | As células sugeridas para cada convidado, com custo e motivo |
+| `direcionamentos` | A célula escolhida e a situação: aguardando supervisor → aprovado → líder avisado → contato feito ou sem contato; ou recusado |
 
 ## Riscos
 
@@ -99,7 +118,7 @@ Se nenhuma célula passar nos filtros, o convidado vai para a fila de "direciona
 
 - O repositório nunca leva dados reais. Testes e exemplos usam pessoas e endereços fictícios.
 - Dado religioso é dado pessoal sensível (LGPD, art. 5º, II). Usar só para a finalidade informada no formulário: encaminhar para a célula.
-- O líder vê só os próprios convidados; o supervisor, os das suas células.
+- O líder e os auxiliares veem só os convidados da própria célula; o supervisor, os das células que supervisiona.
 - Recomendar à igreja um aviso de consentimento no formulário.
 - Antes de usar com dados reais: autorização da liderança da igreja e um responsável pelos dados.
 

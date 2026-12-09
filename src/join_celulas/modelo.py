@@ -8,7 +8,7 @@ comparação de texto que silenciosamente nunca dá verdadeiro.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import date, datetime, time
 from enum import Enum
 
 
@@ -124,6 +124,9 @@ class Celula:
     aceitar jovens e adultos casados, por exemplo. `so_para` restringe
     pelo sexo (célula só de mulheres ou só de homens); None aceita
     todos. `vagas` None quer dizer sem limite declarado.
+
+    A hierarquia é rede → supervisor → célula → líder e auxiliares. O
+    supervisor da célula é quem aprova os convidados enviados a ela.
     """
 
     codigo: str
@@ -141,3 +144,21 @@ class Celula:
     so_para: Sexo | None = None
     vagas: int | None = None
     ativa: bool = True
+    rede: str | None = None
+    auxiliares: tuple[Pessoa, ...] = ()
+
+
+@dataclass(frozen=True)
+class Acompanhamento:
+    """O que o líder informa no começo de cada mês.
+
+    `precisa_de` é o sexo que a célula mais precisa receber, para
+    equilibrar o grupo. Pesa na ordem das sugestões, mas não exclui
+    ninguém. None quer dizer sem preferência.
+    """
+
+    celula: str
+    mes: date  # Sempre o dia 1 do mês.
+    membros_ativos: int
+    precisa_de: Sexo | None = None
+    informado_em: datetime | None = None

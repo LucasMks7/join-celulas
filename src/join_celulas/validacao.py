@@ -350,6 +350,7 @@ def celula_da_planilha(campos: Mapping[str, object]) -> Celula:
             "supervisor_nome": _texto_opcional,
             "supervisor_telefone": lambda v: normalizar_telefone(v) if (v or "").strip() else None,
             "supervisor_email": normalizar_email,
+            "rede": _texto_opcional,
         },
     )
     supervisor = None
@@ -378,4 +379,5 @@ def celula_da_planilha(campos: Mapping[str, object]) -> Celula:
         ativa=valores["ativa"],
         lider=Pessoa(valores["lider_nome"], valores["lider_telefone"], valores["lider_email"]),
         supervisor=supervisor,
+        rede=valores["rede"],
     )

@@ -6,7 +6,11 @@ Direciona os convidados de uma igreja para a célula certa, em minutos.
 
 Depois do culto, a equipe de integração recebe os visitantes e anota os dados de cada um. Hoje, alguém lê esses cadastros e escolhe à mão a célula de cada pessoa. Este programa sugere as células mais adequadas, explica o motivo, deixa a equipe aprovar com um clique e avisa o líder com a mensagem pronta.
 
-> **Em construção.** A primeira etapa está pronta: da planilha de convidados às 3 melhores células de cada um, com o motivo, no terminal ou num relatório para o navegador. Próximo passo: o painel do Join. O plano completo está em [PLANO.md](PLANO.md).
+> **Em construção.** A primeira etapa está pronta: da planilha de convidados às 3 melhores células de cada um, com o motivo, no terminal ou num relatório para o navegador. Agora: redes, supervisores e líderes. O convidado vai para a rede da melhor célula, o supervisor dela aprova, e o líder informa todo mês os membros ativos e de quem a célula mais precisa.
+
+### Banco de dados
+
+`join_celulas.banco.Banco` guarda, em SQLite com SQL escrito à mão, a hierarquia (redes → supervisores → células → líder e auxiliares), o acompanhamento mensal, os convidados, as sugestões e os direcionamentos. As mudanças de esquema são migrações numeradas; cada uma roda numa transação e é desfeita inteira se falhar. Um direcionamento só anda pelos caminhos permitidos (aguardando supervisor → aprovado → líder avisado → contato feito ou sem contato; ou recusado), e o mesmo telefone em 30 dias conta como a mesma visita. O plano completo está em [PLANO.md](PLANO.md).
 
 ## Como a sugestão vai funcionar
 
