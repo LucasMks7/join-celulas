@@ -84,7 +84,7 @@ Depois, **pontos** (sessão 65): entre as possíveis, qual é melhor, num custo 
 - Cada ressalva soma uma distância fixa: público vizinho 4 km, dia fora da preferência 3 km, outra cidade 10 km.
 - Cada convidado recebido pelo líder nos últimos 30 dias soma 0,5 km.
 - Acima de 15 km ou de 20 km equivalentes, a célula não é sugerida.
-- Acompanhamento mensal (sessão 68): cada membro ativo acima do tamanho ideal (12, ajustável) soma 0,5 km; se a célula pediu o sexo oposto ao do convidado, soma 2 km; atualização com mais de 45 dias não conta, e o supervisor vê o aviso.
+- Acompanhamento mensal (sessão 68): cada membro ativo acima do tamanho ideal (12, ajustável) soma 0,5 km; se a célula pediu o sexo do convidado, tira 1 km; se pediu o oposto, soma 2 km (só penalizar o oposto deixaria empatadas a célula que pediu e a que não pediu nada). Atualização com mais de 45 dias, ou nenhuma, não conta, e o supervisor vê o aviso.
 
 O campus ficou de fora: o próprio formulário diz que o endereço escolhido decide o campus, e a distância já cobre isso.
 

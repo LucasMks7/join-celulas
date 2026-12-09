@@ -1,15 +1,17 @@
 """Leitura dos CSV de convidados e células. Dados inventados."""
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
 from join_celulas.cli import main
-from join_celulas.modelo import Publico
+from join_celulas.modelo import Publico, Sexo
 from join_celulas.planilha import (
     PlanilhaInvalida,
     decodificar,
+    ler_acompanhamentos,
+    ler_acompanhamentos_de_texto,
     ler_celulas,
     ler_celulas_de_texto,
     ler_convidados,
@@ -172,3 +174,19 @@ class TestComando:
     def test_arquivo_inexistente_devolve_2(self, tmp_path, capsys):
         assert main(["conferir", "convidados", str(tmp_path / "nao.csv")]) == 2
         assert "não encontrado" in capsys.readouterr().err
+
+
+class TestAcompanhamentos:
+    def test_exemplos(self):
+        leitura = ler_acompanhamentos(EXEMPLOS / "acompanhamentos.csv")
+        assert not leitura.erros
+        por_codigo = {a.celula: a for a in leitura.itens}
+        assert por_codigo["C01"].membros_ativos == 9
+        assert por_codigo["C01"].precisa_de is Sexo.MASCULINO
+        assert por_codigo["C01"].mes == date(2026, 12, 1)
+        assert por_codigo["C02"].precisa_de is None
+
+    def test_linha_com_problemas(self):
+        texto = "codigo,membros_ativos,precisa_de,informado_em\nC01,muitos,crianças,\n"
+        [erro] = ler_acompanhamentos_de_texto(texto).erros
+        assert set(erro.problemas) == {"membros_ativos", "precisa_de", "informado_em"}

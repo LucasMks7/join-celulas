@@ -8,16 +8,21 @@ com ressalva perto, em vez de toda apta ganhar sempre.
 
 O campus não entra: o próprio formulário diz que o endereço escolhido
 decide o campus, e a distância já cobre isso.
+
+O acompanhamento mensal do líder (membros ativos e de quem a célula
+mais precisa) pesa só quando é recente. Atualização velha ou ausente não
+pesa: vira um aviso para o supervisor, em vez de punir a célula.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 
 from .filtros import Avaliacao, Ressalva, TipoDeRessalva, Triagem, triar
 from .localizacao import Local, Precisao
-from .modelo import Celula, Convidado
+from .modelo import Acompanhamento, Celula, Convidado, Sexo
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,14 @@ class Pesos:
     # equipe, uma sugestão ruim atrapalha mais do que nenhuma.
     distancia_maxima_km: float = 15.0
     custo_maximo_km: float = 20.0
+    # Acompanhamento mensal. Acima do tamanho ideal, cada membro ativo
+    # pesa: célula cheia perde prioridade, sem ser bloqueada.
+    tamanho_ideal: int = 12
+    membro_acima_do_ideal_km: float = 0.5
+    # A célula pediu o sexo do convidado: vantagem; pediu o oposto: peso.
+    sexo_pedido_km: float = -1.0
+    sexo_oposto_ao_pedido_km: float = 2.0
+    validade_do_acompanhamento: timedelta = timedelta(days=45)
 
     def da_ressalva(self, ressalva: Ressalva) -> float:
         return {
@@ -57,24 +70,38 @@ class Sugestao:
     aproximada: bool
     convidados_recentes: int
     ressalvas: tuple[Ressalva, ...]
+    # Só quando recente; senão None e o aviso explica.
+    acompanhamento: Acompanhamento | None = None
+    aviso: str | None = None
 
     @property
     def descricao(self) -> str:
-        """Distância, dia, horário, público e carga do líder."""
+        """Distância, dia, horário, público, carga do líder e o que ele informou no mês."""
         c = self.celula
-        return " · ".join([
+        partes = [
             _distancia(self.distancia_km, self.aproximada),
             f"{c.dia.rotulo} {c.horario:%H:%M}",
             ", ".join(sorted(p.rotulo for p in c.publicos)),
             _carga(self.convidados_recentes),
-        ])
+        ]
+        if self.acompanhamento:
+            partes.append(f"{self.acompanhamento.membros_ativos} membros ativos")
+            if self.acompanhamento.precisa_de:
+                partes.append(f"pediu mais {_SEXO_NO_PLURAL[self.acompanhamento.precisa_de]}")
+        return " · ".join(partes)
 
     @property
     def motivo(self) -> str:
-        """Uma linha para a equipe: a descrição e, no fim, as ressalvas."""
-        if not self.ressalvas:
-            return self.descricao
-        return self.descricao + " · atenção: " + "; ".join(str(r) for r in self.ressalvas)
+        """Uma linha para a equipe: a descrição, as ressalvas e o aviso."""
+        texto = self.descricao
+        if self.ressalvas:
+            texto += " · atenção: " + "; ".join(str(r) for r in self.ressalvas)
+        if self.aviso:
+            texto += f" · aviso: {self.aviso}"
+        return texto
+
+
+_SEXO_NO_PLURAL = {Sexo.FEMININO: "mulheres", Sexo.MASCULINO: "homens"}
 
 
 @dataclass
@@ -124,14 +151,51 @@ def _carga(recentes: int) -> str:
     return f"líder com {recentes} convidados nos últimos 30 dias"
 
 
+def acompanhamento_valido(
+    acompanhamento: Acompanhamento | None, hoje: date, pesos: Pesos = Pesos()
+) -> tuple[Acompanhamento | None, str | None]:
+    """(o acompanhamento, se ainda vale; o aviso, se não vale)."""
+    if acompanhamento is None:
+        return None, "líder ainda não informou os membros ativos"
+    informado = acompanhamento.informado_em.date() if acompanhamento.informado_em else acompanhamento.mes
+    if hoje - informado > pesos.validade_do_acompanhamento:
+        return None, f"última atualização do líder em {informado:%d/%m/%Y}"
+    return acompanhamento, None
+
+
+def peso_do_acompanhamento(
+    acompanhamento: Acompanhamento | None, sexo: Sexo | None, pesos: Pesos = Pesos()
+) -> float:
+    """O quanto o acompanhamento (já validado) soma ou tira do custo."""
+    if acompanhamento is None:
+        return 0.0
+    excedente = max(0, acompanhamento.membros_ativos - pesos.tamanho_ideal)
+    custo = excedente * pesos.membro_acima_do_ideal_km
+    if acompanhamento.precisa_de is not None and sexo is not None:
+        if acompanhamento.precisa_de is sexo:
+            custo += pesos.sexo_pedido_km
+        else:
+            custo += pesos.sexo_oposto_ao_pedido_km
+    return custo
+
+
 def pontuar(
     avaliacao: Avaliacao,
     local_do_convidado: Local | None,
     local_da_celula: Local | None,
     convidados_recentes: int = 0,
     pesos: Pesos = Pesos(),
+    *,
+    sexo: Sexo | None = None,
+    acompanhamento: Acompanhamento | None = None,
+    hoje: date | None = None,
+    usar_acompanhamento: bool = False,
 ) -> Sugestao:
-    """O custo de uma célula que passou nos filtros."""
+    """O custo de uma célula que passou nos filtros.
+
+    `usar_acompanhamento` liga o acompanhamento mensal. Desligado, ele
+    não pesa nem gera aviso: quem só usa as planilhas não vê ruído.
+    """
     distancia = None
     if local_do_convidado and local_da_celula:
         distancia = local_do_convidado.ponto.distancia_km(local_da_celula.ponto)
@@ -144,6 +208,10 @@ def pontuar(
     custo = distancia if distancia is not None else pesos.distancia_desconhecida_km
     custo += sum(pesos.da_ressalva(r) for r in avaliacao.ressalvas)
     custo += convidados_recentes * pesos.convidado_recente_km
+    valido, aviso = None, None
+    if usar_acompanhamento:
+        valido, aviso = acompanhamento_valido(acompanhamento, hoje or date.today(), pesos)
+        custo += peso_do_acompanhamento(valido, sexo, pesos)
 
     return Sugestao(
         celula=avaliacao.celula,
@@ -152,6 +220,8 @@ def pontuar(
         aproximada=aproximada,
         convidados_recentes=convidados_recentes,
         ressalvas=avaliacao.ressalvas,
+        acompanhamento=valido,
+        aviso=aviso,
     )
 
 
@@ -163,14 +233,20 @@ def sugerir(
     convidados_recentes: Mapping[str, int] | None = None,
     pesos: Pesos = Pesos(),
     quantidade: int = 3,
+    acompanhamentos: Mapping[str, Acompanhamento] | None = None,
+    hoje: date | None = None,
 ) -> Resultado:
     """Filtra, pontua e devolve as melhores células, com o motivo de cada uma.
 
-    `locais_das_celulas` e `convidados_recentes` são indexados pelo
-    código da célula. Empate no custo é desfeito pelo código, para a
+    `locais_das_celulas`, `convidados_recentes` e `acompanhamentos` são
+    indexados pelo código da célula. Sem `acompanhamentos` (None), o
+    acompanhamento mensal fica desligado; com ele, mesmo vazio, a célula
+    que não informou o mês recebe um aviso. Empate no custo é desfeito pelo código, para a
     mesma entrada dar sempre a mesma resposta.
     """
     recentes = convidados_recentes or {}
+    mensais = acompanhamentos or {}
+    hoje = hoje or date.today()
     triagem = triar(convidado, celulas)
     pontuadas = [
         pontuar(
@@ -179,6 +255,10 @@ def sugerir(
             locais_das_celulas.get(avaliacao.celula.codigo),
             recentes.get(avaliacao.celula.codigo, 0),
             pesos,
+            sexo=convidado.sexo,
+            acompanhamento=mensais.get(avaliacao.celula.codigo),
+            hoje=hoje,
+            usar_acompanhamento=acompanhamentos is not None,
         )
         for avaliacao in [*triagem.aptas, *triagem.com_ressalva]
     ]

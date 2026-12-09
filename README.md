@@ -110,6 +110,9 @@ O dia é flexível porque o formulário pergunta a preferência, não a única p
 | Ressalva de outra cidade | +10 km |
 | Cada convidado que o líder recebeu nos últimos 30 dias | +0,5 km |
 | Sem localização | conta como 8 km |
+| Cada membro ativo acima de 12, no acompanhamento do mês | +0,5 km |
+| A célula pediu mais pessoas do sexo do convidado | −1 km |
+| A célula pediu mais pessoas do outro sexo | +2 km |
 
 Uma célula apta longe compete de forma justa com uma com ressalva perto. Acima de 15 km de distância ou 20 km equivalentes, a célula não é sugerida: o convidado vai para a fila manual, com a melhor opção e o motivo. Cada sugestão vem com uma linha para a equipe:
 
@@ -119,6 +122,22 @@ mesmo bairro · terça 20:00 · adultos casados, jovens casados · líder sem co
 ```
 
 O `~` marca distância aproximada, quando o endereço só foi localizado pelo bairro. Os pesos ficam juntos em `Pesos`, para calibrar com o uso.
+
+### Acompanhamento mensal
+
+No começo de cada mês, o líder informa quantos membros ativos a célula tem e, se quiser, de quem ela mais precisa (homens ou mulheres), para cuidar do equilíbrio do grupo. Isso pesa na ordem, sem excluir ninguém: célula cheia perde prioridade, e quem pediu mais homens recebe homens um pouco antes. Atualização com mais de 45 dias não pesa e vira aviso para o supervisor.
+
+```console
+> join-celulas sugerir exemplos/convidados.csv exemplos/celulas.csv --acompanhamentos exemplos/acompanhamentos.csv
+...
+[2/10] Bruno Teste · adultos solteiros · Barra da Tijuca · qualquer dia
+    1. C05 Adultos da Freguesia - Vera Líder (21) 90000-1005
+       ~7,0 km · segunda 20:00 · adultos casados, adultos solteiros · ... · 8 membros ativos · pediu mais homens
+    2. C02 Jovens da Barra - Renata Líder (21) 90000-1002
+       mesmo bairro · quinta 20:00 · jovens solteiros · ... · 17 membros ativos · atenção: público próximo: ...
+```
+
+Sem o acompanhamento, Bruno iria para a C02, no mesmo bairro, mas cheia e de outro público.
 
 ### Localização
 

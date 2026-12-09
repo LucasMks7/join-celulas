@@ -1,12 +1,12 @@
 """Pontos: a ordem das células que servem. Dados inventados."""
 
 from dataclasses import replace
-from datetime import time
+from datetime import date, datetime, time, timedelta
 
 import pytest
 
 from join_celulas.localizacao import Coordenada, Local, Precisao
-from join_celulas.modelo import Celula, Convidado, Dia, Pessoa, Publico, Sexo
+from join_celulas.modelo import Acompanhamento, Celula, Convidado, Dia, Pessoa, Publico, Sexo
 from join_celulas.pontuacao import Pesos, sugerir
 
 # Um grau de latitude tem cerca de 111,2 km: 0,009 grau é cerca de 1 km.
@@ -185,3 +185,71 @@ class TestMotivo:
         motivo = resultado.sugestoes[0].motivo
         assert motivo.endswith("atenção: quinta não está entre os dias preferidos (terça)")
         assert "líder sem convidados" in motivo
+
+
+class TestAcompanhamento:
+    """O que o líder informa no mês pesa na ordem, sem excluir ninguém."""
+
+    HOJE = date(2026, 12, 9)
+
+    def mensal(self, codigo, membros, precisa_de=None, dias_atras=5):
+        informado = datetime.combine(self.HOJE - timedelta(days=dias_atras), time(9))
+        return Acompanhamento(codigo, informado.date().replace(day=1), membros, precisa_de, informado)
+
+    def sugerir(self, convidado, celulas, locais, mensais):
+        return sugerir(convidado, celulas, CASA, locais, acompanhamentos=mensais, hoje=self.HOJE)
+
+    def test_celula_cheia_perde_prioridade(self):
+        # 16 membros: 4 acima do ideal x 0,5 = 2 km. 1 + 2 = 3 perde para 2,5.
+        celulas = [celula("CHEIA"), celula("LEVE")]
+        locais = {"CHEIA": local(1), "LEVE": local(2.5)}
+        mensais = {"CHEIA": self.mensal("CHEIA", 16), "LEVE": self.mensal("LEVE", 8)}
+        resultado = self.sugerir(CONVIDADO, celulas, locais, mensais)
+        assert codigos(resultado) == ["LEVE", "CHEIA"]
+        assert resultado.sugestoes[1].custo_km == pytest.approx(3, abs=0.01)
+        assert "16 membros ativos" in resultado.sugestoes[1].motivo
+
+    def test_ate_o_tamanho_ideal_nao_pesa(self):
+        resultado = self.sugerir(CONVIDADO, [celula("A")], {"A": local(1)}, {"A": self.mensal("A", 12)})
+        assert resultado.sugestoes[0].custo_km == pytest.approx(1, abs=0.01)
+
+    def test_sexo_pedido_e_vantagem_e_o_oposto_e_peso(self):
+        # O convidado é homem. Pediu homens: 2 - 1 = 1. Neutra: 1,5. Pediu mulheres: 0,5 + 2 = 2,5.
+        celulas = [celula("MULHERES"), celula("NEUTRA"), celula("HOMENS")]
+        locais = {"MULHERES": local(0.5), "NEUTRA": local(1.5), "HOMENS": local(2)}
+        mensais = {
+            "MULHERES": self.mensal("MULHERES", 10, Sexo.FEMININO),
+            "NEUTRA": self.mensal("NEUTRA", 10),
+            "HOMENS": self.mensal("HOMENS", 10, Sexo.MASCULINO),
+        }
+        resultado = self.sugerir(CONVIDADO, celulas, locais, mensais)
+        assert codigos(resultado) == ["HOMENS", "NEUTRA", "MULHERES"]
+        assert "pediu mais homens" in resultado.sugestoes[0].motivo
+        assert "pediu mais mulheres" in resultado.sugestoes[2].motivo
+
+    def test_pedido_de_sexo_nao_exclui_ninguem(self):
+        mensais = {"A": self.mensal("A", 10, Sexo.FEMININO)}
+        resultado = self.sugerir(CONVIDADO, [celula("A")], {"A": local(1)}, mensais)
+        assert codigos(resultado) == ["A"]
+
+    def test_atualizacao_velha_nao_pesa_e_vira_aviso(self):
+        mensais = {"A": self.mensal("A", 20, Sexo.FEMININO, dias_atras=60)}
+        [sugestao] = self.sugerir(CONVIDADO, [celula("A")], {"A": local(1)}, mensais).sugestoes
+        assert sugestao.custo_km == pytest.approx(1, abs=0.01)
+        assert sugestao.acompanhamento is None
+        assert sugestao.motivo.endswith("aviso: última atualização do líder em 10/10/2026")
+        assert "membros ativos ·" not in sugestao.motivo
+
+    def test_45_dias_ainda_vale(self):
+        mensais = {"A": self.mensal("A", 14, dias_atras=45)}
+        [sugestao] = self.sugerir(CONVIDADO, [celula("A")], {"A": local(1)}, mensais).sugestoes
+        assert sugestao.custo_km == pytest.approx(2, abs=0.01)
+        assert sugestao.aviso is None
+
+    def test_celula_que_nao_informou_recebe_aviso(self):
+        [sugestao] = self.sugerir(CONVIDADO, [celula("A")], {"A": local(1)}, {}).sugestoes
+        assert sugestao.aviso == "líder ainda não informou os membros ativos"
+
+    def test_desligado_nao_gera_aviso(self):
+        [sugestao] = sugerir(CONVIDADO, [celula("A")], CASA, {"A": local(1)}).sugestoes
+        assert sugestao.aviso is None

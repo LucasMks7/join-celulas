@@ -11,11 +11,11 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
 from .localizacao import Local, Precisao
-from .modelo import Celula, Convidado
+from .modelo import Acompanhamento, Celula, Convidado
 from .pontuacao import Pesos, Resultado, sugerir
 
 
@@ -70,6 +70,8 @@ def simular(
     pesos: Pesos = Pesos(),
     quantidade: int = 3,
     ao_avancar: Callable[[str, int, int], None] | None = None,
+    acompanhamentos: Mapping[str, Acompanhamento] | None = None,
+    hoje: date | None = None,
 ) -> Simulacao:
     """Localiza tudo e sugere as células de cada convidado, em ordem de cadastro.
 
@@ -108,6 +110,8 @@ def simular(
             recentes + simulacao.reservas,
             pesos,
             quantidade,
+            acompanhamentos=acompanhamentos,
+            hoje=hoje,
         )
         if resultado.sugestoes:
             simulacao.reservas[resultado.sugestoes[0].celula.codigo] += 1

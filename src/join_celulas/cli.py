@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import relatorio
 from .localizacao import Localizador
-from .planilha import PlanilhaInvalida, ler_celulas, ler_convidados
+from .planilha import PlanilhaInvalida, ler_acompanhamentos, ler_celulas, ler_convidados
 from .simulacao import Localiza, simular
 
 
@@ -64,11 +64,19 @@ def sugerir(
     html: str | None = None,
     quantidade: int = 3,
     localizador: Localiza | None = None,
+    arquivo_de_acompanhamentos: str | None = None,
+    hoje=None,
 ) -> int:
     """Sugere as melhores células de cada convidado e mostra o motivo."""
     try:
         convidados = _ler(ler_convidados, arquivo_de_convidados)
         celulas = _ler(ler_celulas, arquivo_de_celulas)
+        acompanhamentos = None
+        if arquivo_de_acompanhamentos:
+            # Se a mesma célula aparece mais de uma vez, vale a mais recente.
+            acompanhamentos = {}
+            for a in sorted(_ler(ler_acompanhamentos, arquivo_de_acompanhamentos), key=lambda a: a.informado_em):
+                acompanhamentos[a.celula] = a
     except FileNotFoundError as erro:
         print(f"Arquivo não encontrado: {erro.filename}", file=sys.stderr)
         return 2
@@ -83,7 +91,13 @@ def sugerir(
     localizador = localizador or Localizador()
     try:
         simulacao = simular(
-            convidados, celulas, localizador, quantidade=quantidade, ao_avancar=_progresso
+            convidados,
+            celulas,
+            localizador,
+            quantidade=quantidade,
+            ao_avancar=_progresso,
+            acompanhamentos=acompanhamentos,
+            hoje=hoje,
         )
     finally:
         if proprio:
@@ -118,10 +132,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_sugerir.add_argument(
         "--quantidade", type=int, default=3, help="sugestões por convidado (padrão: 3)"
     )
+    p_sugerir.add_argument(
+        "--acompanhamentos",
+        metavar="ARQUIVO",
+        help="CSV com membros ativos e de quem cada célula mais precisa",
+    )
 
     args = parser.parse_args(argv)
     if args.comando == "sugerir":
-        return sugerir(args.convidados, args.celulas, args.html, args.quantidade)
+        return sugerir(
+            args.convidados,
+            args.celulas,
+            args.html,
+            args.quantidade,
+            arquivo_de_acompanhamentos=args.acompanhamentos,
+        )
     return conferir(args.tipo, args.arquivo)
 
 

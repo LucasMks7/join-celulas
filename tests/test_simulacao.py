@@ -1,7 +1,7 @@
 """Simulação de um lote, relatório e comando sugerir. Sem rede; dados inventados."""
 
 from dataclasses import replace
-from datetime import datetime, time
+from datetime import date, datetime, time
 from pathlib import Path
 
 from join_celulas.cli import main, sugerir as sugerir_cli
@@ -157,3 +157,25 @@ class TestComandoSugerir:
     def test_arquivo_inexistente(self, tmp_path, capsys):
         assert main(["sugerir", str(tmp_path / "nao.csv"), str(EXEMPLOS / "celulas.csv")]) == 2
         assert "não encontrado" in capsys.readouterr().err
+
+    def test_com_acompanhamentos(self, tmp_path, capsys):
+        codigo = sugerir_cli(
+            str(EXEMPLOS / "convidados.csv"),
+            str(EXEMPLOS / "celulas.csv"),
+            localizador=LocalizadorFalso(),
+            arquivo_de_acompanhamentos=str(EXEMPLOS / "acompanhamentos.csv"),
+            hoje=date(2026, 12, 9),
+        )
+        assert codigo == 0
+        saida = capsys.readouterr().out
+        assert "9 membros ativos · pediu mais homens" in saida
+        # C06 informou em outubro; C08 nunca informou.
+        assert "aviso: última atualização do líder em 10/10/2026" in saida
+
+    def test_sem_acompanhamentos_nao_ha_aviso(self, capsys):
+        sugerir_cli(
+            str(EXEMPLOS / "convidados.csv"),
+            str(EXEMPLOS / "celulas.csv"),
+            localizador=LocalizadorFalso(),
+        )
+        assert "aviso:" not in capsys.readouterr().out

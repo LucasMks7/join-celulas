@@ -108,6 +108,7 @@ li { margin: 8px 0; }
 .selo.ressalva { color: var(--ressalva); background: var(--ressalva-fundo); }
 .selo.manual { color: var(--manual); background: var(--manual-fundo); }
 .atencao { display: block; color: var(--ressalva); }
+.aviso { display: block; color: var(--suave); font-style: italic; }
 .fila { color: var(--manual); background: var(--manual-fundo); border-radius: 8px; padding: 8px 12px; margin: 0; }
 footer { color: var(--suave); font-size: 12px; margin-top: 32px; }
 """
@@ -120,6 +121,8 @@ def _selo(classe: str, texto_do_selo: str) -> str:
 def _sugestao_html(s: Sugestao) -> str:
     selo = _selo("ressalva", "com ressalva") if s.ressalvas else _selo("apta", "apta")
     atencao = "".join(f'<span class="atencao">atenção: {escape(str(r))}</span>' for r in s.ressalvas)
+    if s.aviso:
+        atencao += f'<span class="aviso">aviso: {escape(s.aviso)}</span>'
     return (
         f'<li><span class="celula">{escape(s.celula.codigo)} · {escape(s.celula.nome)}</span>{selo}'
         f'<br><span class="lider">Líder: {escape(_lider(s))}</span>'

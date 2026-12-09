@@ -19,8 +19,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Generic, TypeVar
 
-from .modelo import Celula, Convidado
-from .validacao import DadosInvalidos, celula_da_planilha, convidado_do_formulario, simplificar
+from .modelo import Acompanhamento, Celula, Convidado
+from .validacao import (
+    DadosInvalidos,
+    celula_da_planilha,
+    convidado_do_formulario,
+    normalizar_so_para,
+    normalizar_vagas,
+    simplificar,
+)
 
 T = TypeVar("T")
 
@@ -206,6 +213,52 @@ def ler_celulas_de_texto(texto: str) -> Leitura[Celula]:
         return celula
 
     return _ler(texto, COLUNAS_DA_CELULA, OBRIGATORIAS_DA_CELULA, montar)
+
+
+# O acompanhamento mensal de cada célula: quem já tem o sistema informa
+# pela tela (sessão 70); a planilha serve para simular e para importar.
+COLUNAS_DO_ACOMPANHAMENTO: dict[str, tuple[str, ...]] = {
+    "codigo": ("codigo",),
+    "membros_ativos": ("membros_ativos", "membros"),
+    "precisa_de": ("precisa_de", "precisa"),
+    "informado_em": ("informado_em", "data"),
+}
+OBRIGATORIAS_DO_ACOMPANHAMENTO = ("codigo", "membros_ativos", "informado_em")
+
+
+def _acompanhamento(campos: dict[str, str], _numero: int) -> Acompanhamento:
+    problemas: dict[str, str] = {}
+    codigo = (campos.get("codigo") or "").strip()
+    if not codigo:
+        problemas["codigo"] = "obrigatório"
+    membros = precisa_de = informado = None
+    try:
+        membros = normalizar_vagas(campos.get("membros_ativos"))
+        if membros is None:
+            problemas["membros_ativos"] = "obrigatório"
+    except ValueError as erro:
+        problemas["membros_ativos"] = str(erro)
+    try:
+        precisa_de = normalizar_so_para(campos.get("precisa_de"))
+    except ValueError as erro:
+        problemas["precisa_de"] = str(erro)
+    try:
+        informado = ler_data(campos.get("informado_em"))
+        if informado is None:
+            problemas["informado_em"] = "obrigatório"
+    except DadosInvalidos as erro:
+        problemas["informado_em"] = erro.problemas["cadastrado_em"]
+    if problemas:
+        raise DadosInvalidos(problemas)
+    return Acompanhamento(codigo, informado.date().replace(day=1), membros, precisa_de, informado)
+
+
+def ler_acompanhamentos_de_texto(texto: str) -> Leitura[Acompanhamento]:
+    return _ler(texto, COLUNAS_DO_ACOMPANHAMENTO, OBRIGATORIAS_DO_ACOMPANHAMENTO, _acompanhamento)
+
+
+def ler_acompanhamentos(caminho: str | Path) -> Leitura[Acompanhamento]:
+    return ler_acompanhamentos_de_texto(decodificar(Path(caminho).read_bytes()))
 
 
 def ler_convidados(caminho: str | Path) -> Leitura[Convidado]:
