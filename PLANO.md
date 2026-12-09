@@ -63,11 +63,14 @@ Primeiro, **filtros**: o que torna uma célula impossível.
 - Célula ativa e com vaga.
 - Dia da célula entre os preferidos, se a pessoa tiver preferência.
 
-Depois, **pontos**: entre as possíveis, qual é melhor.
+Depois, **pontos** (sessão 65): entre as possíveis, qual é melhor, num custo único em km equivalentes.
 
-- Menor distância até o endereço informado.
-- Mesmo campus do culto que a pessoa frequenta.
-- Líder com menos convidados recebidos nos últimos 30 dias.
+- Distância em linha reta até o endereço informado.
+- Cada ressalva soma uma distância fixa: público vizinho 4 km, dia fora da preferência 3 km, outra cidade 10 km.
+- Cada convidado recebido pelo líder nos últimos 30 dias soma 0,5 km.
+- Acima de 15 km ou de 20 km equivalentes, a célula não é sugerida.
+
+O campus ficou de fora: o próprio formulário diz que o endereço escolhido decide o campus, e a distância já cobre isso.
 
 Se nenhuma célula passar nos filtros, o convidado vai para a fila de "direcionar à mão", com o filtro que eliminou cada candidata. Os pesos começam escolhidos à mão e ficam num lugar só, para ajustar com o uso.
 

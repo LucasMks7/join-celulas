@@ -6,7 +6,7 @@ Direciona os convidados de uma igreja para a célula certa, em minutos.
 
 Depois do culto, a equipe de integração recebe os visitantes e anota os dados de cada um. Hoje, alguém lê esses cadastros e escolhe à mão a célula de cada pessoa. Este programa sugere as células mais adequadas, explica o motivo, deixa a equipe aprovar com um clique e avisa o líder com a mensagem pronta.
 
-> **Em construção.** Até aqui: ler e conferir as planilhas de convidados e de células, e localizar cada endereço. O plano completo está em [PLANO.md](PLANO.md).
+> **Em construção.** Até aqui: ler as planilhas, localizar cada endereço, filtrar e ordenar as células de cada convidado, com o motivo. O plano completo está em [PLANO.md](PLANO.md).
 
 ## Como a sugestão vai funcionar
 
@@ -71,7 +71,29 @@ Todas as pessoas, telefones e endereços dos exemplos são inventados. Células 
 | Com ressalva | Só falha em algo flexível | "sexta não está entre os dias preferidos (terça, quinta)"; "público próximo: jovens casados numa célula de adultos casados" |
 | Eliminada | Inativa, sem vaga, restrita a outro sexo ou público incompatível | "recebe adultos casados, jovens casados, não crianças" |
 
-O dia é flexível porque o formulário pergunta a preferência, não a única possibilidade. Os públicos vizinhos ficam numa tabela só (`VIZINHOS`): menores só vão para células de menores, e quem marca "Mulheres" encontra células mistas de adultos quando não há célula só de mulheres. Sem nenhuma célula apta ou com ressalva, o convidado vai para a fila manual.
+O dia é flexível porque o formulário pergunta a preferência, não a única possibilidade. Os públicos vizinhos ficam numa tabela só (`VIZINHOS`): crianças e sub 13 só vão para células de menores; adolescentes podem ir para células de jovens solteiros, com o aviso "conferir se tem 16 ou 17 anos"; quem marca "Mulheres" encontra células mistas de adultos. Célula em outra cidade também é ressalva: a linha reta não enxerga a baía entre Botafogo e Icaraí.
+
+### Ordem das sugestões
+
+`join_celulas.pontuacao.sugerir` ordena as células que servem por um custo em **quilômetros equivalentes**:
+
+| Componente | Peso |
+| --- | --- |
+| Distância em linha reta | o próprio km |
+| Ressalva de público | +4 km |
+| Ressalva de dia | +3 km |
+| Ressalva de outra cidade | +10 km |
+| Cada convidado que o líder recebeu nos últimos 30 dias | +0,5 km |
+| Sem localização | conta como 8 km |
+
+Uma célula apta longe compete de forma justa com uma com ressalva perto. Acima de 15 km de distância ou 20 km equivalentes, a célula não é sugerida: o convidado vai para a fila manual, com a melhor opção e o motivo. Cada sugestão vem com uma linha para a equipe:
+
+```text
+mesmo bairro · terça 20:00 · adultos casados, jovens casados · líder sem convidados nos últimos 30 dias
+~5,2 km · quarta 19:30 · adultos casados, adultos solteiros · líder sem convidados nos últimos 30 dias · atenção: público próximo: jovens casados numa célula de adultos casados, adultos solteiros
+```
+
+O `~` marca distância aproximada, quando o endereço só foi localizado pelo bairro. Os pesos ficam juntos em `Pesos`, para calibrar com o uso.
 
 ### Localização
 
