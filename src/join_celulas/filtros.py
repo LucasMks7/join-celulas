@@ -18,20 +18,24 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from enum import Enum
 
+from .localizacao import mesma_cidade, normalizar_cidade
 from .modelo import Celula, Convidado, Dia, Publico, Sexo
 
 P = Publico
 
 # Para cada público do convidado, os públicos de célula que servem com
-# ressalva quando não há célula do público exato. Menores só vão para
-# células de menores. "Mulheres" é o público de quem pediu célula só de
-# mulheres: se não houver, uma célula mista de adultos serve.
+# ressalva quando não há célula do público exato. Crianças e sub 13 só
+# vão para células de menores. Adolescentes de 16 e 17 anos frequentam
+# células de jovens (Lucas, 09/12); como o formulário só diz "14 a 17",
+# a ressalva pede para conferir a idade. "Mulheres" é o público de quem
+# pediu célula só de mulheres: se não houver, uma mista de adultos serve.
 # Ponto de ajuste: a equipe do Join pode mudar esta tabela com o uso.
 VIZINHOS: dict[Publico, frozenset[Publico]] = {
     P.CRIANCA: frozenset(),
     P.SUB13: frozenset({P.ADOLESCENTE}),
-    P.ADOLESCENTE: frozenset({P.SUB13}),
+    P.ADOLESCENTE: frozenset({P.SUB13, P.JOVEM_SOLTEIRO}),
     P.JOVEM_SOLTEIRO: frozenset({P.ADULTO_SOLTEIRO}),
     P.JOVEM_CASADO: frozenset({P.ADULTO_CASADO, P.ADULTO_COM_FILHOS}),
     P.ADULTO_SOLTEIRO: frozenset({P.JOVEM_SOLTEIRO, P.MELHOR_IDADE}),
@@ -44,7 +48,29 @@ VIZINHOS: dict[Publico, frozenset[Publico]] = {
     ),
 }
 
+# O que a equipe precisa conferir antes de aprovar certas combinações.
+CONFERIR: dict[tuple[Publico, Publico], str] = {
+    (P.ADOLESCENTE, P.JOVEM_SOLTEIRO): "conferir se tem 16 ou 17 anos",
+}
+
 _SEXO_DA_CELULA = {Sexo.FEMININO: "só de mulheres", Sexo.MASCULINO: "só de homens"}
+
+
+class TipoDeRessalva(Enum):
+    PUBLICO = "publico"
+    DIA = "dia"
+    CIDADE = "cidade"
+
+
+@dataclass(frozen=True)
+class Ressalva:
+    """Um porém da célula. O tipo decide o peso na hora de ordenar."""
+
+    tipo: TipoDeRessalva
+    texto: str
+
+    def __str__(self) -> str:
+        return self.texto
 
 
 @dataclass(frozen=True)
@@ -53,7 +79,7 @@ class Avaliacao:
 
     celula: Celula
     eliminada_por: tuple[str, ...] = ()
-    ressalvas: tuple[str, ...] = ()
+    ressalvas: tuple[Ressalva, ...] = ()
 
     @property
     def apta(self) -> bool:
@@ -74,29 +100,36 @@ class Triagem:
         return not self.aptas and not self.com_ressalva
 
 
-def _publico(convidado: Convidado, celula: Celula) -> tuple[str | None, str | None]:
+def _publico(convidado: Convidado, celula: Celula) -> tuple[str | None, Ressalva | None]:
     """(eliminação, ressalva) da regra de público."""
     if convidado.publico in celula.publicos:
         return None, None
     recebe = ", ".join(sorted(p.rotulo for p in celula.publicos))
     vizinhos = VIZINHOS[convidado.publico] & celula.publicos
     if vizinhos:
-        return None, f"público próximo: {convidado.publico.rotulo} numa célula de {recebe}"
+        texto = f"público próximo: {convidado.publico.rotulo} numa célula de {recebe}"
+        avisos = sorted({CONFERIR[(convidado.publico, v)] for v in vizinhos if (convidado.publico, v) in CONFERIR})
+        if avisos:
+            texto += f" ({'; '.join(avisos)})"
+        return None, Ressalva(TipoDeRessalva.PUBLICO, texto)
     return f"recebe {recebe}, não {convidado.publico.rotulo}", None
 
 
-def _dia(convidado: Convidado, celula: Celula) -> str | None:
+def _dia(convidado: Convidado, celula: Celula) -> Ressalva | None:
     """Ressalva quando o dia da célula não está entre os preferidos."""
     if convidado.aceita_qualquer_dia or celula.dia in convidado.dias:
         return None
     preferidos = ", ".join(d.rotulo for d in Dia if d in convidado.dias)
-    return f"{celula.dia.rotulo} não está entre os dias preferidos ({preferidos})"
+    return Ressalva(
+        TipoDeRessalva.DIA,
+        f"{celula.dia.rotulo} não está entre os dias preferidos ({preferidos})",
+    )
 
 
 def avaliar(convidado: Convidado, celula: Celula) -> Avaliacao:
     """Aplica todas as regras e junta os motivos."""
     eliminada_por: list[str] = []
-    ressalvas: list[str] = []
+    ressalvas: list[Ressalva] = []
 
     if not celula.ativa:
         eliminada_por.append("célula inativa")
@@ -113,6 +146,14 @@ def avaliar(convidado: Convidado, celula: Celula) -> Avaliacao:
 
     if ressalva_do_dia := _dia(convidado, celula):
         ressalvas.append(ressalva_do_dia)
+
+    # Distância em linha reta não enxerga baía nem ponte: Botafogo e
+    # Icaraí ficam a 10 km no mapa e bem mais longe na prática. Outra
+    # cidade vira ressalva, não eliminação, por causa dos bairros de divisa.
+    if not mesma_cidade(convidado.cidade, celula.cidade):
+        ressalvas.append(
+            Ressalva(TipoDeRessalva.CIDADE, f"fica em {normalizar_cidade(celula.cidade)}, outra cidade")
+        )
 
     return Avaliacao(celula, tuple(eliminada_por), tuple(ressalvas))
 

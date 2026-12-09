@@ -6,12 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from join_celulas.filtros import VIZINHOS, avaliar, triar
+from join_celulas.filtros import VIZINHOS, TipoDeRessalva, avaliar, triar
 from join_celulas.modelo import Celula, Convidado, Dia, Pessoa, Publico, Sexo
 from join_celulas.planilha import ler_celulas, ler_convidados
 
 EXEMPLOS = Path(__file__).parent.parent / "exemplos"
 MENORES = {Publico.CRIANCA, Publico.SUB13, Publico.ADOLESCENTE}
+
+
+def textos(ressalvas):
+    return [str(r) for r in ressalvas]
 
 CONVIDADA = Convidado(
     nome="Ana Exemplo",
@@ -65,11 +69,13 @@ class TestRegras:
         celula = replace(CELULA, publicos=frozenset({Publico.ADULTO_CASADO}))
         avaliacao = avaliar(CONVIDADA, celula)
         assert not avaliacao.eliminada_por
-        assert avaliacao.ressalvas == ("público próximo: jovens casados numa célula de adultos casados",)
+        assert textos(avaliacao.ressalvas) == ["público próximo: jovens casados numa célula de adultos casados"]
+        assert avaliacao.ressalvas[0].tipo is TipoDeRessalva.PUBLICO
 
     def test_dia_fora_da_preferencia_e_ressalva(self):
         avaliacao = avaliar(CONVIDADA, replace(CELULA, dia=Dia.SEXTA))
-        assert avaliacao.ressalvas == ("sexta não está entre os dias preferidos (terça, quinta)",)
+        assert textos(avaliacao.ressalvas) == ["sexta não está entre os dias preferidos (terça, quinta)"]
+        assert avaliacao.ressalvas[0].tipo is TipoDeRessalva.DIA
 
     def test_sem_preferencia_de_dia_aceita_qualquer_um(self):
         convidada = replace(CONVIDADA, dias=frozenset())
@@ -92,7 +98,7 @@ class TestMulheres:
         convidada = replace(CONVIDADA, publico=Publico.MULHERES, dias=frozenset())
         avaliacao = avaliar(convidada, CELULA)
         assert not avaliacao.eliminada_por
-        assert "público próximo: mulheres" in avaliacao.ressalvas[0]
+        assert "público próximo: mulheres" in str(avaliacao.ressalvas[0])
 
     def test_celula_de_mulheres_e_apta(self):
         convidada = replace(CONVIDADA, publico=Publico.MULHERES, dias=frozenset())
@@ -107,9 +113,28 @@ class TestVizinhos:
     def test_nenhum_publico_e_vizinho_de_si_mesmo(self):
         assert all(p not in vizinhos for p, vizinhos in VIZINHOS.items())
 
-    @pytest.mark.parametrize("menor", sorted(MENORES, key=lambda p: p.value))
-    def test_menor_nunca_vai_para_celula_de_adulto(self, menor):
-        assert VIZINHOS[menor] <= MENORES
+    @pytest.mark.parametrize("crianca", [Publico.CRIANCA, Publico.SUB13])
+    def test_crianca_e_sub13_nunca_vao_para_celula_de_adulto(self, crianca):
+        assert VIZINHOS[crianca] <= MENORES
+
+    def test_adolescente_so_alcanca_jovens_solteiros(self):
+        assert VIZINHOS[Publico.ADOLESCENTE] - MENORES == {Publico.JOVEM_SOLTEIRO}
+
+    def test_adolescente_em_celula_de_jovens_pede_para_conferir_a_idade(self):
+        adolescente = replace(CONVIDADA, publico=Publico.ADOLESCENTE, dias=frozenset())
+        celula = replace(CELULA, publicos=frozenset({Publico.JOVEM_SOLTEIRO}))
+        avaliacao = avaliar(adolescente, celula)
+        assert not avaliacao.eliminada_por
+        assert textos(avaliacao.ressalvas) == [
+            "público próximo: adolescentes numa célula de jovens solteiros"
+            " (conferir se tem 16 ou 17 anos)"
+        ]
+
+    def test_jovem_nao_vai_para_celula_de_adolescentes(self):
+        """A regra dos 16 e 17 anos vale num sentido só."""
+        jovem = replace(CONVIDADA, publico=Publico.JOVEM_SOLTEIRO)
+        celula = replace(CELULA, publicos=frozenset({Publico.ADOLESCENTE}))
+        assert avaliar(jovem, celula).eliminada_por
 
     def test_adulto_nunca_vai_para_celula_de_menor(self):
         for publico, vizinhos in VIZINHOS.items():
@@ -153,4 +178,5 @@ class TestTriagem:
 
         heitor = triar(convidados["Heitor Rascunho"], celulas)  # Adolescente.
         assert [a.celula.codigo for a in heitor.aptas] == ["C06"]
-        assert not heitor.com_ressalva
+        # A célula de jovens solteiros (quinta) aparece com ressalva de idade e de dia.
+        assert [a.celula.codigo for a in heitor.com_ressalva] == ["C02"]
