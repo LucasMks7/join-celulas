@@ -59,19 +59,22 @@ class Sugestao:
     ressalvas: tuple[Ressalva, ...]
 
     @property
-    def motivo(self) -> str:
-        """Uma linha para a equipe: o que pesou a favor e o que pesou contra."""
+    def descricao(self) -> str:
+        """Distância, dia, horário, público e carga do líder."""
         c = self.celula
-        partes = [
+        return " · ".join([
             _distancia(self.distancia_km, self.aproximada),
             f"{c.dia.rotulo} {c.horario:%H:%M}",
             ", ".join(sorted(p.rotulo for p in c.publicos)),
             _carga(self.convidados_recentes),
-        ]
-        texto = " · ".join(partes)
-        if self.ressalvas:
-            texto += " · atenção: " + "; ".join(str(r) for r in self.ressalvas)
-        return texto
+        ])
+
+    @property
+    def motivo(self) -> str:
+        """Uma linha para a equipe: a descrição e, no fim, as ressalvas."""
+        if not self.ressalvas:
+            return self.descricao
+        return self.descricao + " · atenção: " + "; ".join(str(r) for r in self.ressalvas)
 
 
 @dataclass

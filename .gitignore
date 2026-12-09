@@ -25,3 +25,6 @@ IDEIA.txt
 *.sqlite3
 dados/
 !exemplos/*.csv
+
+# Relatórios gerados: levam nomes e telefones
+relatorio*.html

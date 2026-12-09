@@ -6,7 +6,7 @@ Direciona os convidados de uma igreja para a célula certa, em minutos.
 
 Depois do culto, a equipe de integração recebe os visitantes e anota os dados de cada um. Hoje, alguém lê esses cadastros e escolhe à mão a célula de cada pessoa. Este programa sugere as células mais adequadas, explica o motivo, deixa a equipe aprovar com um clique e avisa o líder com a mensagem pronta.
 
-> **Em construção.** Até aqui: ler as planilhas, localizar cada endereço, filtrar e ordenar as células de cada convidado, com o motivo. O plano completo está em [PLANO.md](PLANO.md).
+> **Em construção.** A primeira etapa está pronta: da planilha de convidados às 3 melhores células de cada um, com o motivo, no terminal ou num relatório para o navegador. Próximo passo: o painel do Join. O plano completo está em [PLANO.md](PLANO.md).
 
 ## Como a sugestão vai funcionar
 
@@ -16,6 +16,27 @@ Depois do culto, a equipe de integração recebe os visitantes e anota os dados 
 4. **Uma pessoa aprova.** O programa não decide sozinho até provar que acerta.
 
 ## O que já funciona
+
+### Sugerir células
+
+```console
+> join-celulas sugerir exemplos/convidados.csv exemplos/celulas.csv --html relatorio.html
+Localizando células: 8/8
+Localizando convidados: 10/10
+
+[1/10] Ana Beatriz Exemplo · jovens casados · Recreio dos Bandeirantes · terça, quinta
+    1. C01 Casais do Recreio - Marcos Líder (21) 90000-1001
+       mesmo bairro · terça 20:00 · adultos casados, jovens casados · líder sem convidados nos últimos 30 dias
+    2. C03 Adultos de Jacarepaguá - Sônia Líder (21) 90000-1003
+       ~11,9 km · quarta 19:30 · adultos casados, adultos solteiros · ... · atenção: quarta não está entre os dias preferidos (terça, quinta)
+...
+[8/10] Isabela Protótipo · adultos casados · Botafogo · qualquer dia
+    -> fila manual: a melhor opção passa do limite: C05 (~16,0 km · ...)
+
+Resumo: 10 convidados · 9 com sugestão (6 com célula apta em 1º) · 1 para a fila manual
+```
+
+Os convidados são processados na ordem do cadastro, e a 1ª sugestão de cada um reserva uma vaga e conta como carga do líder para os seguintes: dez convidados do mesmo bairro não vão todos para a mesma célula. Com `--html`, o mesmo resultado sai num relatório de um arquivo só, sem nada da internet, com um cartão por convidado. O relatório leva nomes e telefones e fica fora do repositório.
 
 ### Conferir uma planilha
 
