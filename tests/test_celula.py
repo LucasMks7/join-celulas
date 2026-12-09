@@ -60,7 +60,12 @@ class TestCampos:
             normalizar_horario(digitado)
 
     def test_dia_unico(self):
-        assert normalizar_dia("Sábado") is Dia.SABADO
+        assert normalizar_dia("Sexta-feira") is Dia.SEXTA
+
+    @pytest.mark.parametrize("digitado", ["sábado", "Domingo"])
+    def test_fim_de_semana_nao_tem_celula(self, digitado):
+        with pytest.raises(ValueError, match="segunda a sexta"):
+            normalizar_dia(digitado)
 
     @pytest.mark.parametrize("digitado", ["", "terça e quinta", "não tenho preferência"])
     def test_celula_tem_um_dia(self, digitado):

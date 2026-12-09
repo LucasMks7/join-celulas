@@ -38,16 +38,17 @@ class Publico(Enum):
 
 
 class Dia(Enum):
-    """Dias da célula. O formulário só oferece de segunda a sexta, mas
-    uma célula pode ser no fim de semana."""
+    """Dias de célula: de segunda a sexta.
+
+    Células não acontecem no fim de semana, e o formulário também só
+    oferece esses dias.
+    """
 
     SEGUNDA = "segunda"
     TERCA = "terca"
     QUARTA = "quarta"
     QUINTA = "quinta"
     SEXTA = "sexta"
-    SABADO = "sabado"
-    DOMINGO = "domingo"
 
 
 @dataclass(frozen=True)

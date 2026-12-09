@@ -153,9 +153,8 @@ _DIAS = {
     "quarta": Dia.QUARTA,
     "quinta": Dia.QUINTA,
     "sexta": Dia.SEXTA,
-    "sabado": Dia.SABADO,
-    "domingo": Dia.DOMINGO,
 }
+_FIM_DE_SEMANA = ("sabado", "domingo")
 _SEM_PREFERENCIA = ("nao tenho preferencia", "sem preferencia", "qualquer dia")
 
 
@@ -182,6 +181,8 @@ def normalizar_dias(valor: str | Iterable[str] | None) -> frozenset[Dia]:
             continue
         if texto in _SEM_PREFERENCIA:
             return frozenset()
+        if texto in _FIM_DE_SEMANA:
+            raise ValueError("células acontecem de segunda a sexta")
         if texto not in _DIAS:
             raise ValueError(f"dia desconhecido: {parte.strip()!r}")
         dias.add(_DIAS[texto])

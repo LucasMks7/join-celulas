@@ -4,6 +4,6 @@ C02,Jovens da Barra,Sede,quinta,20h,"Avenida Inventada, 900",Barra da Tijuca,Rio
 C03,Mulheres de Jacarepaguá,Sede,quarta,19:30,"Rua das Amostras, 70",Jacarepaguá,Rio de Janeiro,,"mulheres; adulto_solteiro; adulto_casado",mulheres,4,sim,Sônia Líder,(21) 90000-1003,,Paula Supervisora,(21) 90000-2001,paula@exemplo.com
 C04,Família na Taquara,Sede,sexta,19h30,"Rua Exemplo Quatro, 18",Taquara,Rio de Janeiro,,"adulto_com_filhos; adulto_casado",,,sim,Tiago Líder,(21) 90000-1004,tiago@exemplo.com,Roberto Supervisor,(21) 90000-2002,
 C05,Adultos da Freguesia,Sede,segunda,20:00,"Estrada Imaginária, 2100",Freguesia (Jacarepaguá),Rio de Janeiro,,"adulto_solteiro; adulto_casado",,6,sim,Vera Líder,(21) 90000-1005,,Roberto Supervisor,(21) 90000-2002,
-C06,Adolescentes Campo Grande,Campus Oeste,sábado,16:00,"Avenida Hipotética, 120",Campo Grande,Rio de Janeiro,,adolescente,,10,sim,Wagner Líder,(21) 90000-1006,,Roberto Supervisor,(21) 90000-2002,
+C06,Adolescentes Campo Grande,Campus Oeste,quarta,19:00,"Avenida Hipotética, 120",Campo Grande,Rio de Janeiro,,adolescente,,10,sim,Wagner Líder,(21) 90000-1006,,Roberto Supervisor,(21) 90000-2002,
 C07,Melhor Idade Icaraí,Point Niterói,terça,15:00,"Rua Suposta, 300",Icaraí,Niterói,,melhor_idade,,,sim,Yara Líder,(21) 90000-1007,,,,
 C08,Casais de Botafogo,Point Zona Sul,quarta,20:30,"Rua do Ensaio, 40",Botafogo,Rio de Janeiro,,"adulto_casado",,3,não,Zeca Líder,(21) 90000-1008,,,,
