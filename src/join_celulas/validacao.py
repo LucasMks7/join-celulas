@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
-from datetime import datetime
+from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime, time
 
-from .modelo import Convidado, Dia, Publico, Sexo
+from .modelo import Celula, Convidado, Dia, Pessoa, Publico, Sexo
 
 
 class DadosInvalidos(ValueError):
@@ -197,29 +197,22 @@ def convidado_do_formulario(
     cidade, cep, faixa_etaria, culto e dias. Se algum campo falhar,
     lança DadosInvalidos com todos os problemas encontrados.
     """
-    regras = {
-        "nome": normalizar_nome,
-        "email": normalizar_email,
-        "telefone": normalizar_telefone,
-        "sexo": normalizar_sexo,
-        "endereco": _texto_obrigatorio,
-        "bairro": _texto_obrigatorio,
-        "cidade": _texto_obrigatorio,
-        "cep": normalizar_cep,
-        "faixa_etaria": normalizar_publico,
-        "culto": _texto_obrigatorio,
-        "dias": normalizar_dias,
-    }
-    valores: dict[str, object] = {}
-    problemas: dict[str, str] = {}
-    for campo, regra in regras.items():
-        try:
-            valores[campo] = regra(campos.get(campo))
-        except ValueError as erro:
-            problemas[campo] = str(erro)
-    if problemas:
-        raise DadosInvalidos(problemas)
-
+    valores = _aplicar(
+        campos,
+        {
+            "nome": normalizar_nome,
+            "email": normalizar_email,
+            "telefone": normalizar_telefone,
+            "sexo": normalizar_sexo,
+            "endereco": _texto_obrigatorio,
+            "bairro": _texto_obrigatorio,
+            "cidade": _texto_obrigatorio,
+            "cep": normalizar_cep,
+            "faixa_etaria": normalizar_publico,
+            "culto": _texto_obrigatorio,
+            "dias": normalizar_dias,
+        },
+    )
     return Convidado(
         nome=valores["nome"],
         telefone=valores["telefone"],
@@ -233,4 +226,155 @@ def convidado_do_formulario(
         email=valores["email"],
         cep=valores["cep"],
         cadastrado_em=cadastrado_em,
+    )
+
+
+def _aplicar(
+    campos: Mapping[str, object], regras: Mapping[str, Callable[[object], object]]
+) -> dict[str, object]:
+    """Roda cada regra no seu campo e junta todos os problemas.
+
+    Campo ausente chega à regra como None, que trata igual a vazio.
+    """
+    valores: dict[str, object] = {}
+    problemas: dict[str, str] = {}
+    for campo, regra in regras.items():
+        try:
+            valores[campo] = regra(campos.get(campo))
+        except ValueError as erro:
+            problemas[campo] = str(erro)
+    if problemas:
+        raise DadosInvalidos(problemas)
+    return valores
+
+
+# --- Célula -----------------------------------------------------------
+
+
+def normalizar_dia(valor: str | None) -> Dia:
+    """Um dia só: a célula se reúne em um dia da semana."""
+    dias = normalizar_dias(valor)
+    if len(dias) != 1:
+        raise ValueError("informe um dia, como quarta")
+    return next(iter(dias))
+
+
+_HORARIO = re.compile(r"(\d{1,2})\s*(?:[:h]\s*(\d{2})?)?\s*(?:min)?")
+
+
+def normalizar_horario(valor: str | None) -> time:
+    """Aceita 19:30, 19h30, 19h e 19."""
+    texto = simplificar(valor or "")
+    if not texto:
+        raise ValueError("obrigatório")
+    achou = _HORARIO.fullmatch(texto)
+    hora = int(achou.group(1)) if achou else 99
+    minuto = int(achou.group(2) or 0) if achou else 99
+    if hora > 23 or minuto > 59:
+        raise ValueError(f"horário inválido: {valor!r}; use 19:30")
+    return time(hora, minuto)
+
+
+def normalizar_publicos(valor: str | None) -> frozenset[Publico]:
+    """Os públicos que a célula recebe, separados por vírgula ou ponto e vírgula."""
+    partes = [p for p in re.split(r"[,;|]", valor or "") if p.strip()]
+    if not partes:
+        raise ValueError("informe pelo menos um público, como jovem_casado")
+    return frozenset(normalizar_publico(p) for p in partes)
+
+
+def normalizar_so_para(valor: str | None) -> Sexo | None:
+    """Vazio aceita todos; "mulheres" ou "homens" restringe a célula."""
+    texto = simplificar(valor or "")
+    if texto in ("", "todos", "misto", "mista"):
+        return None
+    if texto in ("mulheres", "mulher", "feminino", "f"):
+        return Sexo.FEMININO
+    if texto in ("homens", "homem", "masculino", "m"):
+        return Sexo.MASCULINO
+    raise ValueError("deixe vazio, ou escreva mulheres ou homens")
+
+
+def normalizar_vagas(valor: str | None) -> int | None:
+    """Quantos convidados a célula ainda recebe. Vazio é sem limite."""
+    texto = (valor or "").strip()
+    if not texto:
+        return None
+    if not texto.isdigit():
+        raise ValueError("use um número inteiro, como 5")
+    return int(texto)
+
+
+def normalizar_ativa(valor: str | None) -> bool:
+    """Sim ou não. Vazio conta como ativa: é o caso comum."""
+    texto = simplificar(valor or "")
+    if texto in ("", "sim", "s", "ativa", "true", "1"):
+        return True
+    if texto in ("nao", "n", "inativa", "false", "0"):
+        return False
+    raise ValueError("use sim ou não")
+
+
+def _texto_opcional(valor: str | None) -> str | None:
+    texto = " ".join((valor or "").split())
+    return texto or None
+
+
+def celula_da_planilha(campos: Mapping[str, object]) -> Celula:
+    """Valida uma linha da planilha de células.
+
+    O líder é obrigatório, porque é quem recebe o convidado. O
+    supervisor é opcional, mas, se tiver nome, precisa de telefone:
+    é ele quem será avisado quando um contato atrasar.
+    """
+    valores = _aplicar(
+        campos,
+        {
+            "codigo": lambda v: _texto_obrigatorio(v, minimo=1),
+            "nome": _texto_obrigatorio,
+            "campus": _texto_obrigatorio,
+            "dia": normalizar_dia,
+            "horario": normalizar_horario,
+            "endereco": _texto_obrigatorio,
+            "bairro": _texto_obrigatorio,
+            "cidade": _texto_obrigatorio,
+            "cep": normalizar_cep,
+            "publicos": normalizar_publicos,
+            "so_para": normalizar_so_para,
+            "vagas": normalizar_vagas,
+            "ativa": normalizar_ativa,
+            "lider_nome": normalizar_nome,
+            "lider_telefone": normalizar_telefone,
+            "lider_email": normalizar_email,
+            "supervisor_nome": _texto_opcional,
+            "supervisor_telefone": lambda v: normalizar_telefone(v) if (v or "").strip() else None,
+            "supervisor_email": normalizar_email,
+        },
+    )
+    supervisor = None
+    if valores["supervisor_nome"]:
+        if not valores["supervisor_telefone"]:
+            raise DadosInvalidos({"supervisor_telefone": "obrigatório quando há supervisor"})
+        supervisor = Pessoa(
+            valores["supervisor_nome"],
+            valores["supervisor_telefone"],
+            valores["supervisor_email"],
+        )
+
+    return Celula(
+        codigo=valores["codigo"],
+        nome=valores["nome"],
+        campus=valores["campus"],
+        dia=valores["dia"],
+        horario=valores["horario"],
+        endereco=valores["endereco"],
+        bairro=valores["bairro"],
+        cidade=valores["cidade"],
+        cep=valores["cep"],
+        publicos=valores["publicos"],
+        so_para=valores["so_para"],
+        vagas=valores["vagas"],
+        ativa=valores["ativa"],
+        lider=Pessoa(valores["lider_nome"], valores["lider_telefone"], valores["lider_email"]),
+        supervisor=supervisor,
     )

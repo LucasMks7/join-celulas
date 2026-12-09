@@ -1,0 +1,13 @@
+Data;Nome Completo;E-MAIL;TELEFONE COM (DDD);Sexo;Qual seu endereço? (Rua, número e complemento);Bairro;Cidade;CEP (Exemplo.: XXXXX-XXX);Faixa Etária;Informe o Culto;Preferência em algum dia da Semana? (escreva mais de 1 opção)
+07/12/2026 11:52;Ana Beatriz Exemplo;ana.exemplo@exemplo.com;(21) 90000-0001;Feminino;Rua Fictícia Um, 10;Recreio dos Bandeirantes;Rio de Janeiro;;Jovens casados (18 à 25 anos);Culto Domingo 11:00h;terça, quinta
+07/12/2026 11:55;Bruno Teste;;21900000002;Masculino;Avenida Inventada, 200, bloco 2;Barra da Tijuca;Rio de Janeiro;;Adultos solteiros (+ 25 anos);Culto Domingo 11:00h;não tenho preferência
+07/12/2026 11:58;Carla Modelo;carla@exemplo.com;+55 21 90000-0003;Feminino;Rua das Amostras, 33;Jacarepaguá;Rio de Janeiro;;Mulherers (célula somente de mulheres);Culto Domingo 11:00h;quarta
+07/12/2026 12:01;Daniel Fictício;;(21) 90000-0004;Masculino;Estrada Imaginária, 1500;Freguesia (Jacarepaguá);Rio de Janeiro;;Adultos casados (+ 25 anos);Culto Domingo 11:00h;segunda, quarta, sexta
+07/12/2026 12:03;Eduarda Simulada;edu@exemplo.com;(21) 90000-0005;Feminino;Rua Exemplo Dois, 45;Taquara;Rio de Janeiro;;Adulto com Kids;Culto Domingo 11:00h;sexta
+07/12/2026 19:41;Felipe Amostra;;(21) 90000-0006;Masculino;Rua de Teste, 7;Recreio dos Bandeirantes;Rio de Janeiro;;Jovens solteiros (18 à 25 anos);Culto Domingo 19:30h;quinta
+07/12/2026 19:44;Gabriela Ensaio;gabi@exemplo.com;(21) 9000-0007;Feminino;Rua Provisória, 80;Barra da Tijuca;Rio de Janeiro;;Jovens solteiras (18 à 25 anos);Culto Domingo 19:30h;terça
+07/12/2026 19:47;Heitor Rascunho;;(21) 90000-0008;Masculino;Avenida Hipotética, 300;Campo Grande;Rio de Janeiro;;Adolescente (14 à 17 anos);Culto Domingo 19:30h;quarta, sexta
+07/12/2026 19:50;Isabela Protótipo;isa@exemplo.com;(21) 90000-0009;Feminino;Rua do Ensaio, 12;Botafogo;Rio de Janeiro;;Adultos casados (+ 25 anos);Culto Domingo 19:30h;não tenho preferência
+07/12/2026 19:52;João Demonstração;;(21) 90000-0010;Masculino;Rua Suposta, 99;Icaraí;Niterói;;Adulto (+ 60 anos);Culto Domingo 08:30h;terça
+10/12/2026 20:15;Karina Hipótese;karina@exemplo;(21) 90000-0011;Feminino;Rua Imaginada, 5;Recreio dos Bandeirantes;Rio de Janeiro;;;4° (Quarta da Resposta);segunda
+10/12/2026 20:18;Lucas Figurante;;(21) 90000-0012;Masculino;Travessa Modelo, 1;Barra da Tijuca;Rio de Janeiro;;Jovens casados (18 à 25 anos);4° (Quarta da Resposta);quarta e quinta

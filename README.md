@@ -6,7 +6,7 @@ Direciona os convidados de uma igreja para a célula certa, em minutos.
 
 Depois do culto, a equipe de integração recebe os visitantes e anota os dados de cada um. Hoje, alguém lê esses cadastros e escolhe à mão a célula de cada pessoa. Este programa sugere as células mais adequadas, explica o motivo, deixa a equipe aprovar com um clique e avisa o líder com a mensagem pronta.
 
-> **Em construção.** Até aqui: a validação dos dados do convidado. O plano completo está em [PLANO.md](PLANO.md).
+> **Em construção.** Até aqui: ler e conferir as planilhas de convidados e de células. O plano completo está em [PLANO.md](PLANO.md).
 
 ## Como a sugestão vai funcionar
 
@@ -17,12 +17,49 @@ Depois do culto, a equipe de integração recebe os visitantes e anota os dados 
 
 ## O que já funciona
 
-- `join_celulas.validacao.convidado_do_formulario` transforma os campos do formulário em um `Convidado`:
-  - telefone em qualquer formato comum vira `+5521987654321`, pronto para o WhatsApp;
-  - CEP vira `00000-000`;
-  - cada opção de faixa etária do formulário vira um público;
-  - os dias aceitam caixas marcadas ou texto de planilha ("segunda, quarta e sexta");
-  - todos os problemas aparecem juntos, com mensagens que a equipe entende.
+### Conferir uma planilha
+
+```console
+> join-celulas conferir convidados exemplos/convidados.csv
+10 convidados aceitos, 2 recusados.
+  linha 8: telefone: número de 8 dígitos não parece fixo; falta o 9 do celular?
+  linha 12: email: e-mail incompleto, como nome@exemplo.com; faixa_etaria: obrigatório
+
+> join-celulas conferir celulas exemplos/celulas.csv
+8 células aceitas, 0 recusadas.
+```
+
+O número da linha é o mesmo que o Excel mostra. O comando devolve 0 se tudo foi aceito, 1 se alguma linha foi recusada e 2 se o arquivo não pôde ser lido.
+
+### Planilha de convidados
+
+Aceita a exportação do formulário como vier:
+
+- cabeçalhos com a pergunta inteira ("TELEFONE COM (DDD)") ou com o nome curto (`telefone`); colunas a mais são ignoradas;
+- separador `;` (Excel brasileiro), `,` ou tabulação; codificação UTF-8 ou Windows-1252;
+- telefone em qualquer formato comum vira `+5521987654321`, pronto para o WhatsApp;
+- cada opção de faixa etária do formulário vira um público;
+- os dias aceitam "segunda, quarta e sexta" ou "não tenho preferência";
+- data do cadastro em `31/12/2026 19:30` ou ISO.
+
+### Planilha de células
+
+Uma linha por célula, com os cabeçalhos de [exemplos/celulas.csv](exemplos/celulas.csv):
+
+| Coluna | Exemplo | Observação |
+| --- | --- | --- |
+| `codigo` | C01 | Único; repetido vira erro |
+| `nome`, `campus` | Casais do Recreio, Sede | |
+| `dia`, `horario` | terça, 20h | Um dia só |
+| `endereco`, `bairro`, `cidade`, `cep` | | CEP opcional |
+| `publicos` | `jovem_casado; adulto_casado` | Nome curto ou texto do formulário |
+| `so_para` | mulheres | Vazio aceita todos |
+| `vagas` | 5 | Vazio é sem limite |
+| `ativa` | sim | Vazio é sim |
+| `lider_nome`, `lider_telefone`, `lider_email` | | Nome e telefone obrigatórios |
+| `supervisor_nome`, `supervisor_telefone`, `supervisor_email` | | Opcional; com nome, precisa de telefone |
+
+Todas as pessoas, telefones e endereços dos exemplos são inventados.
 
 ## Rodar os testes
 

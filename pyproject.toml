@@ -17,6 +17,9 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
+[project.scripts]
+join-celulas = "join_celulas.cli:main"
+
 [tool.setuptools.dynamic]
 version = { attr = "join_celulas.__version__" }
 

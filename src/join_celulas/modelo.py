@@ -8,7 +8,7 @@ comparação de texto que silenciosamente nunca dá verdadeiro.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time
 from enum import Enum
 
 
@@ -75,3 +75,39 @@ class Convidado:
     @property
     def aceita_qualquer_dia(self) -> bool:
         return not self.dias
+
+
+@dataclass(frozen=True)
+class Pessoa:
+    """Alguém da liderança: líder, auxiliar ou supervisor."""
+
+    nome: str
+    telefone: str
+    email: str | None = None
+
+
+@dataclass(frozen=True)
+class Celula:
+    """Uma célula e o que ela oferece a quem chega.
+
+    `publicos` diz quem a célula recebe; uma célula de casais pode
+    aceitar jovens e adultos casados, por exemplo. `so_para` restringe
+    pelo sexo (célula só de mulheres ou só de homens); None aceita
+    todos. `vagas` None quer dizer sem limite declarado.
+    """
+
+    codigo: str
+    nome: str
+    campus: str
+    dia: Dia
+    horario: time
+    endereco: str
+    bairro: str
+    cidade: str
+    publicos: frozenset[Publico]
+    lider: Pessoa
+    supervisor: Pessoa | None = None
+    cep: str | None = None
+    so_para: Sexo | None = None
+    vagas: int | None = None
+    ativa: bool = True
