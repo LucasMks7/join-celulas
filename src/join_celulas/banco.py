@@ -167,6 +167,9 @@ _ACEITOS = (
     Situacao.CONTATO_FEITO.value,
 )
 
+# Ocupam vaga e pesam na carga do líder: os aceitos e quem espera o supervisor.
+_OCUPAM = (Situacao.AGUARDANDO_SUPERVISOR.value, *_ACEITOS)
+
 
 class TransicaoInvalida(ValueError):
     pass
@@ -687,14 +690,19 @@ class Banco:
         return [_direcionamento(linha) for linha in linhas]
 
     def convidados_recentes(self, dias: int = 30) -> dict[str, int]:
-        """Quantos convidados cada célula aceitou nos últimos dias: a carga do líder."""
+        """Quantos convidados cada célula recebeu nos últimos dias: a carga do líder e as vagas ocupadas.
+
+        Conta quem foi aceito e também quem ainda espera o supervisor: sem
+        isso, duas planilhas na mesma semana mandariam dois convidados para
+        a última vaga. A recusa libera a vaga.
+        """
         desde = (self._agora() - timedelta(days=dias)).isoformat(timespec="seconds")
-        marcas = ", ".join("?" for _ in _ACEITOS)
+        marcas = ", ".join("?" for _ in _OCUPAM)
         linhas = self._con.execute(
             f"""SELECT celula, COUNT(*) AS total FROM direcionamentos
                 WHERE situacao IN ({marcas}) AND criado_em >= ?
                 GROUP BY celula""",
-            (*_ACEITOS, desde),
+            (*_OCUPAM, desde),
         )
         return {linha["celula"]: linha["total"] for linha in linhas}
 

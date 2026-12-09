@@ -30,7 +30,8 @@ class LocalizadorFalso:
 def convidado(nome: str, hora: int | None, **trocas) -> Convidado:
     base = Convidado(
         nome=nome,
-        telefone="+5521900000001",
+        # Um telefone por nome: o mesmo telefone no lote é a mesma visita.
+        telefone=f"+55219{sum(map(ord, nome)) * 7919 % 10**8:08d}",
         sexo=Sexo.FEMININO,
         endereco="Rua Fictícia, 10",
         bairro="Recreio",

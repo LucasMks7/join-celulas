@@ -180,3 +180,23 @@ class TestTriagem:
         assert [a.celula.codigo for a in heitor.aptas] == ["C06"]
         # A célula de jovens solteiros (quinta) aparece com ressalva de idade e de dia.
         assert [a.celula.codigo for a in heitor.com_ressalva] == ["C02"]
+
+
+MULHER = replace(CONVIDADA, publico=Publico.MULHERES, dias=frozenset())
+
+
+class TestPedidoDeMulheres:
+    """Quem marca "Mulheres" na faixa etária pediu célula só de mulheres."""
+
+    def test_celula_so_de_mulheres_adultas_e_exata(self):
+        so_delas = replace(CELULA, so_para=Sexo.FEMININO, publicos=frozenset({Publico.ADULTO_CASADO}))
+        assert avaliar(MULHER, so_delas).apta
+
+    def test_mista_de_adultos_continua_com_ressalva(self):
+        mista = replace(CELULA, publicos=frozenset({Publico.ADULTO_CASADO}))
+        [ressalva] = avaliar(MULHER, mista).ressalvas
+        assert ressalva.tipo is TipoDeRessalva.PUBLICO
+
+    def test_so_de_meninas_nao_serve(self):
+        adolescentes = replace(CELULA, so_para=Sexo.FEMININO, publicos=frozenset({Publico.ADOLESCENTE}))
+        assert avaliar(MULHER, adolescentes).eliminada_por

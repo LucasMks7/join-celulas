@@ -125,9 +125,13 @@ class TestSemLocalizacao:
         assert resultado.sugestoes[0].distancia_km is None
         assert "distância desconhecida" in resultado.sugestoes[0].motivo
 
-    def test_convidado_sem_localizacao_ainda_recebe_sugestoes(self):
-        resultado = sugerir(CONVIDADO, [celula("A")], None, {"A": local(1)})
-        assert codigos(resultado) == ["A"]
+    def test_convidado_sem_localizacao_vai_para_a_fila_manual(self):
+        # Sem saber onde a pessoa está, a ordem seria sorteio (PLANO, Riscos).
+        resultado = sugerir(CONVIDADO, [celula("A"), celula("B")], None, {"A": local(1), "B": local(2)})
+        assert resultado.fila_manual
+        assert resultado.por_que_fila_manual.startswith("endereço não localizado")
+        # O Join ainda escolhe entre as que passam nos filtros.
+        assert [s.celula.codigo for s in resultado.fora_do_limite] == ["A", "B"]
 
 
 class TestLongeDemais:

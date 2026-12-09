@@ -104,6 +104,14 @@ def _publico(convidado: Convidado, celula: Celula) -> tuple[str | None, Ressalva
     """(eliminação, ressalva) da regra de público."""
     if convidado.publico in celula.publicos:
         return None, None
+    # Quem marcou "Mulheres" pediu célula só de mulheres: a de adultas é a
+    # resposta exata, não um público próximo. Menores continuam de fora.
+    if (
+        convidado.publico is P.MULHERES
+        and celula.so_para is Sexo.FEMININO
+        and VIZINHOS[P.MULHERES] & celula.publicos
+    ):
+        return None, None
     recebe = ", ".join(sorted(p.rotulo for p in celula.publicos))
     vizinhos = VIZINHOS[convidado.publico] & celula.publicos
     if vizinhos:

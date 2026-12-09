@@ -22,10 +22,7 @@ BAIRROS = {
     "Pechincha": (-22.930, -43.355),
     "Taquara": (-22.922, -43.373),
     "Anil": (-22.955, -43.335),
-    "Tanque": (-22.915, -43.360),
-    "Praça Seca": (-22.897, -43.352),
-    "Curicica": (-22.955, -43.385),
-    "Santa Cruz": (-22.918, -43.685),
+    "Campo Grande": (-22.902, -43.560),
 }
 
 
@@ -58,40 +55,25 @@ def primeiras():
     }
 
 
-def test_planilhas_sem_linha_ignorada():
-    leituras = [ler_convidados(PASTA / "convidados.csv"), ler_celulas(PASTA / "celulas.csv")]
-    assert all(not leitura.erros for leitura in leituras)
+def test_celulas_sem_linha_ignorada():
+    assert not ler_celulas(PASTA / "celulas.csv").erros
 
 
 @pytest.mark.parametrize(("nome", "celula"), [
     ("Alice", "B1"),
-    ("Bernardo", "B2"),
-    ("Clara", "B4"),
-    ("Davi", "B6"),
-    ("Elisa", "V1"),
-    ("Fernando", "V2"),
-    ("Gabriela", "V3"),
-    ("Heitor", None),  # Longe demais: fila do Join.
-    ("Íris", None),  # Criança: nenhuma célula atende.
+    ("Bruno", "B2"),  # Cidade escrita "Rio", telefone sem parênteses.
+    ("Clara", "B4"),  # A única com adolescentes.
+    ("Davi", "B6"),  # Pega a única vaga da B6.
+    ("Eva", "B2"),  # A B6 lotou com o Davi.
+    ("Fernanda", "B5"),  # "Mulheres": a célula só de mulheres é exata.
+    ("Gabriel", None),  # Campo Grande: longe demais, fila do Join.
 ])
 def test_primeira_sugestao_de_cada_convidado(primeiras, nome, celula):
     assert primeiras[nome] == celula
 
 
-def test_supervisor_que_tambem_lidera(tmp_path):
+def test_formulario_enviado_duas_vezes_e_telefone_sem_o_9():
     convidados, celulas, acompanhamentos = planilhas()
-    with Banco(tmp_path / "minimundo.db") as banco:
-        carregar(banco, convidados, celulas, LocalizadorDosBairros(), acompanhamentos)
-        otavio = next(p for _, p, _, _ in banco.supervisores() if p.nome == "Otávio Supervisor")
-        assert [c.codigo for c, e_lider in banco.celulas_da_pessoa(otavio.telefone) if e_lider] == ["V1"]
-        # Ele supervisiona a rede inteira, inclusive a célula que lidera.
-        assert [d.celula for d in banco.fila_do_supervisor(otavio.telefone)] == ["V1", "V2", "V3"]
-
-        def fila(nome):
-            pessoa = next(p for _, p, _, _ in banco.supervisores() if p.nome == nome)
-            return banco.fila_do_supervisor(pessoa.telefone)
-
-        # Na mesma rede, todos os supervisores veem a mesma fila.
-        assert fila("Hélio Supervisor") == fila("Cecília Supervisora")
-        assert fila("Otávio Supervisor") == fila("Joana Supervisora")
-        assert len(banco.fila_do_join()) == 2
+    assert len(ler_convidados(PASTA / "convidados.csv").erros) == 1  # Heitor: telefone sem o 9.
+    simulacao = simular(convidados, celulas, LocalizadorDosBairros(), hoje=date(2026, 12, 9))
+    assert [c.nome for c in simulacao.repetidos] == ["Alice Exemplo"]

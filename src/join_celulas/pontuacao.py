@@ -112,6 +112,9 @@ class Resultado:
     # Passaram nos filtros, mas estouraram a distância ou o custo máximo.
     fora_do_limite: list[Sugestao] = field(default_factory=list)
     triagem: Triagem = field(default_factory=Triagem)
+    # Sem saber onde a pessoa está, toda célula fica "a 8 km" e a ordem
+    # vira sorteio: melhor uma pessoa do Join conferir o endereço.
+    sem_localizacao: bool = False
 
     @property
     def fila_manual(self) -> bool:
@@ -121,6 +124,8 @@ class Resultado:
     def por_que_fila_manual(self) -> str | None:
         if self.sugestoes:
             return None
+        if self.sem_localizacao and self.fora_do_limite:
+            return "endereço não localizado: confira bairro, cidade e CEP antes de escolher a célula"
         if self.fora_do_limite:
             melhor = self.fora_do_limite[0]
             return f"a melhor opção passa do limite: {melhor.celula.codigo} ({melhor.motivo})"
@@ -238,6 +243,10 @@ def sugerir(
 ) -> Resultado:
     """Filtra, pontua e devolve as melhores células, com o motivo de cada uma.
 
+    Sem a localização do convidado, nada é sugerido: as células passam
+    para `fora_do_limite`, e o Join escolhe depois de conferir o endereço.
+    Célula sem localização continua valendo, com a distância desconhecida.
+
     `locais_das_celulas`, `convidados_recentes` e `acompanhamentos` são
     indexados pelo código da célula. Sem `acompanhamentos` (None), o
     acompanhamento mensal fica desligado; com ele, mesmo vazio, a célula
@@ -268,6 +277,8 @@ def sugerir(
         longe = s.distancia_km is not None and s.distancia_km > pesos.distancia_maxima_km
         return longe or s.custo_km > pesos.custo_maximo_km
 
+    if local_do_convidado is None:
+        return Resultado(fora_do_limite=pontuadas, triagem=triagem, sem_localizacao=True)
     dentro = [s for s in pontuadas if not fora_do_limite(s)]
     fora = [s for s in pontuadas if fora_do_limite(s)]
     return Resultado(sugestoes=dentro[:quantidade], fora_do_limite=fora, triagem=triagem)

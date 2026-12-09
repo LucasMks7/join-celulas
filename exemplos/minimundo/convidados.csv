@@ -1,10 +1,10 @@
 Data;Nome Completo;E-MAIL;TELEFONE COM (DDD);Sexo;Qual seu endereço? (Rua, número e complemento);Bairro;Cidade;CEP (Exemplo.: XXXXX-XXX);Faixa Etária;Informe o Culto;Preferência em algum dia da Semana? (escreva mais de 1 opção)
-07/12/2026 11:40;Alice Minimundo;;(21) 90000-4001;Feminino;Rua Fictícia Alfa, 1;Freguesia (Jacarepaguá);Rio de Janeiro;;Jovens solteiros (18 à 25 anos);Culto Domingo 11:00h;segunda, terça
-07/12/2026 11:42;Bernardo Minimundo;;(21) 90000-4002;Masculino;Rua Fictícia Beta, 2;Pechincha;Rio de Janeiro;;Jovens solteiros (18 à 25 anos);Culto Domingo 11:00h;quarta
-07/12/2026 11:45;Clara Minimundo;;(21) 90000-4003;Feminino;Rua Fictícia Gama, 3;Taquara;Rio de Janeiro;;Adolescente (14 à 17 anos);Culto Domingo 17:00h;sexta
-07/12/2026 11:47;Davi Minimundo;;(21) 90000-4004;Masculino;Rua Fictícia Delta, 4;Anil;Rio de Janeiro;;Jovens casados (18 à 25 anos);Culto Domingo 19:30h;não tenho preferência
-07/12/2026 11:50;Elisa Minimundo;;(21) 90000-4005;Feminino;Rua Fictícia Épsilon, 5;Tanque;Rio de Janeiro;;Adultos casados (+ 25 anos);Culto Domingo 19:30h;terça, quinta
-07/12/2026 11:52;Fernando Minimundo;;(21) 90000-4006;Masculino;Rua Fictícia Zeta, 6;Praça Seca;Rio de Janeiro;;Adulto com Kids;Culto Domingo 08:30h;quinta
-07/12/2026 11:55;Gabriela Minimundo;;(21) 90000-4007;Feminino;Rua Fictícia Eta, 7;Curicica;Rio de Janeiro;;Adulto (+ 60 anos);Culto Domingo 08:30h;segunda
-07/12/2026 11:58;Heitor Minimundo;;(21) 90000-4008;Masculino;Rua Fictícia Teta, 8;Santa Cruz;Rio de Janeiro;;Jovens solteiros (18 à 25 anos);Culto Domingo 11:00h;não tenho preferência
-07/12/2026 12:01;Íris Minimundo;;(21) 90000-4009;Feminino;Rua Fictícia Iota, 9;Freguesia (Jacarepaguá);Rio de Janeiro;;Criança (03 à 10 anos);Culto Domingo 11:00h;não tenho preferência
+06/12/2026 21:02;Alice Exemplo;alice@exemplo.com;(21) 90000-4001;Feminino;Rua Fictícia Alfa, 1;Freguesia (Jacarepaguá);Rio de Janeiro;;Jovens solteiros (18 à 25 anos);Culto Domingo 19:30h;terça, quarta
+06/12/2026 21:04;Bruno Exemplo;;21900004002;Masculino;Rua Fictícia Beta, 2, apto 101;Pechincha;Rio;;Jovens solteiros (18 à 25 anos);Culto Domingo 19:30h;quarta
+06/12/2026 21:05;Clara Exemplo;;(21) 90000-4003;Feminino;Rua Fictícia Gama, 3;Taquara;Rio de Janeiro;;Adolescente (14 à 17 anos);Culto Domingo 19:30h;sexta
+06/12/2026 21:07;Davi Exemplo;;(21) 90000-4004;Masculino;Rua Fictícia Delta, 4;Anil;Rio de Janeiro;;Jovens casados (18 à 25 anos);Culto Domingo 19:30h;não tenho preferência
+06/12/2026 21:08;Eva Exemplo;;(21) 90000-4005;Feminino;Rua Fictícia Épsilon, 5;Anil;Rio de Janeiro;;Jovens casados (18 à 25 anos);Culto Domingo 19:30h;quarta
+06/12/2026 21:10;Fernanda Exemplo;;(21) 90000-4006;Feminino;Rua Fictícia Zeta, 6;Freguesia (Jacarepaguá);Rio de Janeiro;;Mulherers (célula somente de mulheres);Culto Domingo 19:30h;não tenho preferência
+06/12/2026 21:12;Gabriel Exemplo;;(21) 90000-4007;Masculino;Rua Fictícia Eta, 7;Campo Grande;Rio de Janeiro;;Jovens solteiros (18 à 25 anos);Culto Domingo 19:30h;não tenho preferência
+06/12/2026 21:15;Alice Exemplo;alice@exemplo.com;(21) 90000-4001;Feminino;Rua Fictícia Alfa, 1;Freguesia (Jacarepaguá);Rio de Janeiro;;Jovens solteiros (18 à 25 anos);Culto Domingo 19:30h;terça, quarta
+06/12/2026 21:18;Heitor Exemplo;;(21) 0000-4008;Masculino;Rua Fictícia Teta, 8;Taquara;Rio de Janeiro;;Jovens solteiros (18 à 25 anos);Culto Domingo 19:30h;quinta

@@ -246,7 +246,7 @@ class TestDirecionamentos:
         with pytest.raises(TransicaoInvalida):
             banco.mudar_situacao(d, proibida)
 
-    def test_carga_conta_so_aceitos_dos_ultimos_30_dias(self, preparado, relogio):
+    def test_carga_conta_aceitos_e_quem_espera_dos_ultimos_30_dias(self, preparado, relogio):
         banco, _ = preparado
         ids = [banco.salvar_convidado(replace(CONVIDADA, telefone=f"+55219000001{i:02}"))[0] for i in range(4)]
         aprovado, recusado, esperando, antigo = (banco.direcionar(i, "C01") for i in ids)
@@ -254,7 +254,8 @@ class TestDirecionamentos:
         banco.mudar_situacao(recusado, Situacao.RECUSADO)
         banco.mudar_situacao(antigo, Situacao.APROVADO)
         banco._con.execute("UPDATE direcionamentos SET criado_em = '2026-10-01T10:00:00' WHERE id = ?", (antigo,))
-        assert banco.convidados_recentes() == {"C01": 1}
+        # Aprovado e esperando contam; recusado libera; antigo já passou.
+        assert banco.convidados_recentes() == {"C01": 2}
 
 
 class TestTelaDoLider:

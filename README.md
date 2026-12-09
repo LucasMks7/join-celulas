@@ -14,8 +14,8 @@ Depois do culto, a equipe de integração recebe os visitantes e anota os dados 
 
 ## Como a sugestão vai funcionar
 
-1. **Filtra** as células impossíveis: público diferente da faixa etária, célula só de mulheres para um homem, dia que a pessoa não pode, sem vaga.
-2. **Pontua** as que sobram: distância até o endereço que a pessoa escolheu, mesmo campus do culto que ela frequenta e quantos convidados o líder já recebeu.
+1. **Filtra** as células impossíveis: inativa, sem vaga, público incompatível, célula só de mulheres para um homem. Dia fora da preferência e público vizinho não eliminam: viram ressalva.
+2. **Pontua** as que sobram: distância até o endereço que a pessoa escolheu, ressalvas, quantos convidados o líder recebeu e o acompanhamento do mês. Sem localizar o endereço do convidado, nada é sugerido: ele vai para a fila do Join.
 3. **Explica**: "a 1,2 km, quarta-feira, jovens casados, líder com 2 convidados neste mês".
 4. **Uma pessoa aprova.** O programa não decide sozinho até provar que acerta.
 
@@ -52,7 +52,7 @@ Na **fila manual** ficam quem não teve célula adequada, quem teve todas as sug
 
 ### Minimundo
 
-[exemplos/minimundo](exemplos/minimundo/README.md) é uma igreja pequena e fictícia para estudar e comparar regras: duas redes, quatro supervisores (um deles também líder), nove células na mesma região e nove convidados, cada um mostrando uma regra. Um teste confere que a tabela do README dele continua verdadeira.
+[exemplos/minimundo](exemplos/minimundo/README.md) é uma rede pequena e fictícia, no formato de uma real, para ver o sistema funcionando: dois supervisores, seis células de jovens com poucas vagas e uma noite de formulários com os defeitos de verdade (envio repetido, telefone sem o 9, célula que lota). Um teste confere que a tabela do README dele continua verdadeira.
 
 O desenho das telas (supervisor, líder e um rascunho da do Join) foi feito antes no Figma, com dados fictícios e os mesmos componentes de botão e selo usados no CSS.
 
@@ -116,7 +116,7 @@ Uma linha por célula, com os cabeçalhos de [exemplos/celulas.csv](exemplos/cel
 | `endereco`, `bairro`, `cidade`, `cep` | | CEP opcional |
 | `publicos` | `jovem_casado; adulto_casado` | Nome curto ou texto do formulário |
 | `so_para` | mulheres | Vazio aceita todos |
-| `vagas` | 5 | Vazio é sem limite |
+| `vagas` | 5 | Convidados novos por 30 dias; quem espera o supervisor e quem foi aceito ocupam, a recusa libera. Vazio é sem limite |
 | `ativa` | sim | Vazio é sim |
 | `lider_nome`, `lider_telefone`, `lider_email` | | Nome e telefone obrigatórios |
 | `supervisor_nome`, `supervisor_telefone`, `supervisor_email` | | Opcional; com nome, precisa de telefone |
@@ -133,7 +133,7 @@ Todas as pessoas, telefones e endereços dos exemplos são inventados. Células 
 | Com ressalva | Só falha em algo flexível | "sexta não está entre os dias preferidos (terça, quinta)"; "público próximo: jovens casados numa célula de adultos casados" |
 | Eliminada | Inativa, sem vaga, restrita a outro sexo ou público incompatível | "recebe adultos casados, jovens casados, não crianças" |
 
-O dia é flexível porque o formulário pergunta a preferência, não a única possibilidade. Os públicos vizinhos ficam numa tabela só (`VIZINHOS`): crianças e sub 13 só vão para células de menores; adolescentes podem ir para células de jovens solteiros, com o aviso "conferir se tem 16 ou 17 anos"; quem marca "Mulheres" encontra células mistas de adultos. Célula em outra cidade também é ressalva: a linha reta não enxerga a baía entre Botafogo e Icaraí.
+O dia é flexível porque o formulário pergunta a preferência, não a única possibilidade. Os públicos vizinhos ficam numa tabela só (`VIZINHOS`): crianças e sub 13 só vão para células de menores; adolescentes podem ir para células de jovens solteiros, com o aviso "conferir se tem 16 ou 17 anos"; quem marca "Mulheres" tem na célula só de mulheres adultas a resposta exata, e nas mistas de adultos uma opção com ressalva. Célula em outra cidade também é ressalva: a linha reta não enxerga a baía entre Botafogo e Icaraí.
 
 ### Ordem das sugestões
 
@@ -145,8 +145,9 @@ O dia é flexível porque o formulário pergunta a preferência, não a única p
 | Ressalva de público | +4 km |
 | Ressalva de dia | +3 km |
 | Ressalva de outra cidade | +10 km |
-| Cada convidado que o líder recebeu nos últimos 30 dias | +0,5 km |
-| Sem localização | conta como 8 km |
+| Cada convidado que o líder recebeu nos últimos 30 dias (inclusive quem espera o supervisor) | +0,5 km |
+| Célula sem localização | conta como 8 km |
+| Convidado sem localização | nada é sugerido: fila do Join, para conferir o endereço |
 | Cada membro ativo acima de 12, no acompanhamento do mês | +0,5 km |
 | A célula pediu mais pessoas do sexo do convidado | −1 km |
 | A célula pediu mais pessoas do outro sexo | +2 km |

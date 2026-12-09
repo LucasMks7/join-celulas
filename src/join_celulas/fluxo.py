@@ -17,7 +17,7 @@ O caminho:
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from .banco import Banco, Direcionamento, Situacao
@@ -55,6 +55,20 @@ class Encaminhamento:
     aprovado: bool = False
 
 
+def com_vagas_restantes(banco: Banco, celulas: Iterable[Celula]) -> list[Celula]:
+    """As células com as vagas que ainda sobram nos últimos 30 dias.
+
+    `vagas` na planilha é quantos convidados novos a célula recebe por
+    mês. Ocupam vaga quem espera o supervisor e quem já foi aceito; a
+    recusa libera. Sem isso, cada planilha nova veria a célula vazia.
+    """
+    ocupadas = banco.convidados_recentes()
+    return [
+        replace(c, vagas=c.vagas - ocupadas.get(c.codigo, 0)) if c.vagas is not None else c
+        for c in celulas
+    ]
+
+
 def _tentadas(banco: Banco, convidado_id: int) -> set[str]:
     return {d.celula for d in banco.direcionamentos_do_convidado(convidado_id)}
 
@@ -62,9 +76,11 @@ def _tentadas(banco: Banco, convidado_id: int) -> set[str]:
 def encaminhar(banco: Banco, convidado_id: int) -> Encaminhamento:
     """Manda o convidado para a melhor sugestão que ainda não foi tentada."""
     tentadas = _tentadas(banco, convidado_id)
+    celulas = {c.codigo: c for c in com_vagas_restantes(banco, banco.celulas(so_ativas=True))}
     for codigo, _custo, _motivo in banco.sugestoes(convidado_id):
-        celula = banco.celula(codigo)
-        if codigo in tentadas or celula is None or not celula.ativa:
+        celula = celulas.get(codigo)
+        # Desativada ou lotada depois da sugestão: segue para a próxima.
+        if codigo in tentadas or celula is None or (celula.vagas is not None and celula.vagas <= 0):
             continue
         return Encaminhamento(banco.direcionar(convidado_id, codigo), codigo)
     return Encaminhamento(None)
@@ -112,12 +128,13 @@ def opcoes(banco: Banco, convidado_id: int, quantidade: int = 5) -> list[Sugesta
     mensais = banco.ultimos_acompanhamentos()
     resultado = sugerir(
         convidado,
-        banco.celulas(so_ativas=True),
+        com_vagas_restantes(banco, banco.celulas(so_ativas=True)),
         local,
         banco.locais_das_celulas(),
         banco.convidados_recentes(),
         quantidade=1000,
         acompanhamentos=mensais or None,
+        hoje=banco.agora().date(),
     )
     todas = [*resultado.sugestoes, *resultado.fora_do_limite]
     return [s for s in todas if s.celula.codigo not in tentadas][:quantidade]
@@ -196,11 +213,12 @@ def receber_convidados(
     celulas = list(celulas) if celulas is not None else banco.celulas()
     simulacao = simular(
         convidados,
-        celulas,
+        com_vagas_restantes(banco, celulas),
         localizador,
         banco.convidados_recentes(),
         ao_avancar=ao_avancar,
         acompanhamentos=banco.ultimos_acompanhamentos() or None,
+        hoje=banco.agora().date(),
     )
     sem_local = {codigo for codigo, local in banco.locais_das_celulas().items() if local is None}
     banco.importar_celulas(
@@ -208,7 +226,7 @@ def receber_convidados(
         simulacao.locais_das_celulas,
     )
 
-    carga = Carga()
+    carga = Carga(repetidos=len(simulacao.repetidos))
     for caso in simulacao.casos:
         convidado_id, novo = banco.salvar_convidado(caso.convidado, caso.local)
         if not novo:

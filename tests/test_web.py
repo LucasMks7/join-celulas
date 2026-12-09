@@ -200,7 +200,8 @@ class TestTelaDoJoin:
     def test_fila_manual_mostra_quem_nao_teve_celula(self, cliente, caminho):
         na_fila_do_join(caminho)
         pagina = cliente.get("/join").text
-        assert "Olga Sem Sugestão" in pagina and "sem sugestão" in pagina
+        # O localizador falso põe todos perto: há opção, e o motivo diz qual.
+        assert "Olga Sem Sugestão" in pagina and "a mais perto passa do limite" in pagina
         assert "Enviar planilha" in pagina
 
     def test_planilha_do_formulario_como_veio(self, cliente, caminho):

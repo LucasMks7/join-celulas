@@ -32,3 +32,6 @@ relatorio*.html
 
 # Anotações do Lucas com células reais: nunca vão para o repositório público.
 Exemplo_*.txt
+
+# Referências de design do Lucas: citam a igreja, têm foto de pessoa real e o mascote do Join.
+Referência Design/

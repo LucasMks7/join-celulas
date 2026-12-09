@@ -1,49 +1,30 @@
 # Minimundo
 
-Um pedaço pequeno e completo de igreja, para estudar, ver nas telas e comparar mudanças de regra. **Tudo é fictício**: nomes, telefones e ruas. Só os bairros são reais, porque a distância entre eles é o que o programa mede.
+Uma rede pequena e fictícia, no formato de uma rede real, para ver o sistema funcionando e comparar regras. Nomes, telefones e ruas são inventados; só os bairros são reais, porque é a distância entre eles que o programa mede.
 
-O formato veio de um caso real: uma rede com dois supervisores e seis células de jovens na mesma região. Para comparar, há uma segunda rede, de adultos.
+**Rede Branca:** Hélio supervisiona B1, B2 e B3; Cecília, B4, B5 e B6. Qualquer um dos dois aprova os convidados de qualquer célula da rede. Seis células de jovens na região de Jacarepaguá, com poucas vagas, como na vida real.
 
-## Quem é quem
+## Uma noite de domingo no Join
 
-| Rede | Supervisores | Células |
-| --- | --- | --- |
-| Rede Branca | Hélio (B1, B2, B3), Cecília (B4, B5, B6) | 6 células de jovens em Freguesia, Pechincha, Taquara e Anil |
-| Rede Verde | Otávio (V1), Joana (V2, V3) | 3 células de adultos em Tanque, Praça Seca e Curicica |
-
-Qualquer supervisor da rede aprova os convidados de qualquer célula dela: na Rede Branca, Hélio e Cecília veem a mesma fila.
-
-**Otávio é supervisor e líder ao mesmo tempo:** supervisiona a Rede Verde e lidera a V1. Ele aparece nas duas listas da página inicial.
-
-## O que cada convidado mostra
+Nove respostas do formulário, com os defeitos de verdade:
 
 | Convidado | O que acontece | Por quê |
 | --- | --- | --- |
 | Alice | B1 Âncora | Mesmo bairro, dia preferido, e a B1 pediu mais mulheres |
-| Bernardo | B2 Farol | Mesmo bairro, quarta, e a B2 pediu mais homens |
-| Clara | B4 Raiz | A única que aceita adolescentes; a B3 vem depois, com "conferir se tem 16 ou 17 anos" |
-| Davi | B6 Trilha | Mesmo bairro; o acompanhamento da B6 é de outubro e vira aviso |
-| Elisa | V1 Oliveira | Outra rede: vai para a fila da Rede Verde, que Otávio e Joana veem |
-| Fernando | V2 Videira | Adultos com filhos, mesmo bairro |
-| Gabriela | V3 Figueira | Melhor idade; a V3 nunca informou o acompanhamento |
-| Heitor | fila do Join | Santa Cruz fica a ~30 km da célula mais perto |
-| Íris | fila do Join | Criança: nenhuma célula atende esse público |
-
-A B5 Semente é só de mulheres: Bernardo e Davi nunca a recebem.
+| Bruno | B2 Farol | Escreveu "Rio" e o telefone sem parênteses: o programa entende |
+| Clara | B4 Raiz | Adolescente: a única célula que a aceita |
+| Davi | B6 Trilha | Pega a única vaga da B6, que nunca informou o acompanhamento (aviso) |
+| Eva | B2 Farol | Mesmo bairro do Davi, mas a B6 lotou |
+| Fernanda | B5 Semente | Marcou "Mulheres": a célula só de mulheres é a resposta exata |
+| Gabriel | fila do Join | Campo Grande fica longe demais de todas |
+| Alice de novo | ignorada | Enviou o formulário duas vezes: a mesma visita |
+| Heitor | linha recusada | Telefone sem o 9: o Join corrige e envia de novo |
 
 ## Como usar
-
-Sugestões no terminal, ou num relatório HTML:
-
-```
-join-celulas sugerir exemplos/minimundo/convidados.csv exemplos/minimundo/celulas.csv --acompanhamentos exemplos/minimundo/acompanhamentos.csv --html relatorio-minimundo.html
-```
-
-As telas, num banco à parte para não misturar com outros testes:
 
 ```
 join-celulas carregar exemplos/minimundo/convidados.csv exemplos/minimundo/celulas.csv --acompanhamentos exemplos/minimundo/acompanhamentos.csv --banco minimundo.db
 join-celulas servir --banco minimundo.db
 ```
 
-Para comparar uma regra, mude um peso em `pontuacao.py` (ou uma linha destas planilhas), rode o `sugerir` de novo e compare as duas saídas.
+Ou só as sugestões, no terminal: `join-celulas sugerir` com os mesmos arquivos. Um teste (`tests/test_minimundo.py`) confere que esta tabela continua verdadeira.

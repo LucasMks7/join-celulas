@@ -424,6 +424,16 @@ Cada convidado novo recebe as sugestões e vai para os supervisores da rede da m
 {cartoes or '<p class="vazio">Ninguém na fila manual.</p>'}"""
 
 
+def _por_que_sem_sugestao(banco: Banco, convidado_id: int, opcoes) -> str:
+    """O motivo de quem chegou sem nenhuma sugestão, para o Join saber o que fazer."""
+    _, local = banco.convidado(convidado_id)
+    if local is None:
+        return "endereço não localizado"
+    if not opcoes:
+        return "nenhuma célula compatível"
+    return f"a mais perto passa do limite: {opcoes[0].celula.codigo}, {opcoes[0].descricao.split(' · ')[0]}"
+
+
 def _cartao_do_join(banco: Banco, convidado_id: int, motivo: str, agora: datetime) -> str:
     convidado, _ = banco.convidado(convidado_id)
     sexo = "mulher" if convidado.sexo is Sexo.FEMININO else "homem"
@@ -433,6 +443,8 @@ def _cartao_do_join(banco: Banco, convidado_id: int, motivo: str, agora: datetim
         for x in banco.direcionamentos_do_convidado(convidado_id)
     )
     opcoes = fluxo.opcoes(banco, convidado_id, quantidade=6)
+    if motivo == "sem sugestão":
+        motivo = _por_que_sem_sugestao(banco, convidado_id, opcoes)
     escolhas = "".join(
         f'<option value="{escape(s.celula.codigo)}">{escape(s.celula.codigo)} · {escape(s.celula.nome)}'
         f' · {escape(s.descricao.split(" · ")[0])} · {escape(s.celula.dia.rotulo)}'

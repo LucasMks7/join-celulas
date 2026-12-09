@@ -11,12 +11,16 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Protocol
 
 from .localizacao import Local, Precisao
 from .modelo import Acompanhamento, Celula, Convidado
 from .pontuacao import Pesos, Resultado, sugerir
+
+
+# O mesmo telefone dentro deste prazo é a mesma visita (vale também no banco).
+JANELA_DE_DUPLICATA = timedelta(days=30)
 
 
 class Localiza(Protocol):
@@ -37,6 +41,8 @@ class Simulacao:
     casos: list[Caso] = field(default_factory=list)
     locais_das_celulas: dict[str, Local | None] = field(default_factory=dict)
     reservas: Counter[str] = field(default_factory=Counter)
+    # Mesmo telefone em 30 dias dentro do lote: a mesma visita, enviada de novo.
+    repetidos: list[Convidado] = field(default_factory=list)
 
     @property
     def com_sugestao(self) -> int:
@@ -90,7 +96,16 @@ def simular(
         avisar("células", i, len(celulas))
 
     recentes = Counter(convidados_recentes or {})
+    vistos: dict[str, datetime | None] = {}
     for i, convidado in enumerate(convidados, 1):
+        # Quem enviou o formulário duas vezes não reserva duas vagas.
+        if convidado.telefone in vistos:
+            antes, agora = vistos[convidado.telefone], convidado.cadastrado_em
+            if antes is None or agora is None or agora - antes <= JANELA_DE_DUPLICATA:
+                simulacao.repetidos.append(convidado)
+                avisar("convidados", i, len(convidados))
+                continue
+        vistos[convidado.telefone] = convidado.cadastrado_em
         local = localizador.localizar(
             cidade=convidado.cidade,
             bairro=convidado.bairro,

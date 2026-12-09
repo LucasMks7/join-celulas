@@ -16,6 +16,7 @@ from join_celulas.fluxo import (
     aprovar,
     carregar,
     direcionar_pelo_join,
+    receber_convidados,
     encaminhar,
     informar_acompanhamento,
     opcoes,
@@ -290,3 +291,42 @@ class TestJoinEscolhe:
         convidado_id, _ = preparar(banco)  # Foi direto para a Paula.
         with pytest.raises(CelulaNaoPermitida):
             direcionar_pelo_join(banco, convidado_id, "A2")
+
+
+class LocalizadorNoZero:
+    def localizar(self, *, cidade, bairro, endereco="", cep=None):
+        return local(0)
+
+
+class TestVagasEntrePlanilhas:
+    """`vagas` vale para 30 dias: cada planilha nova vê o que já foi ocupado."""
+
+    def preparar(self, banco):
+        banco.salvar_celula(celula("A1", PAULA, vagas=1), local(1))
+        banco.salvar_celula(celula("A2", PAULA), local(3))
+
+    def test_quem_espera_o_supervisor_ocupa_a_vaga(self, banco):
+        self.preparar(banco)
+        receber_convidados(banco, [CONVIDADA], LocalizadorNoZero())
+        receber_convidados(banco, [replace(CONVIDADA, nome="Bia", telefone="+5521900000002")], LocalizadorNoZero())
+        assert [d.celula for d in banco.fila_do_supervisor(PAULA.telefone)] == ["A1", "A2"]
+
+    def test_recusa_libera_a_vaga(self, banco):
+        self.preparar(banco)
+        receber_convidados(banco, [CONVIDADA], LocalizadorNoZero())
+        [d] = banco.fila_do_supervisor(PAULA.telefone)
+        recusar(banco, d.id, PAULA, "não combinou")
+        receber_convidados(banco, [replace(CONVIDADA, nome="Bia", telefone="+5521900000002")], LocalizadorNoZero())
+        assert "A1" in [x.celula for x in banco.fila_do_supervisor(PAULA.telefone)]
+
+    def test_proxima_sugestao_pula_celula_que_lotou(self, banco):
+        # A Ana tem A1 e A2 sugeridas; enquanto espera, a Bia ocupa a única vaga da A2.
+        self.preparar(banco)
+        banco.salvar_celula(celula("A2", PAULA, vagas=1), local(3))
+        receber_convidados(banco, [CONVIDADA], LocalizadorNoZero())
+        bia = replace(CONVIDADA, nome="Bia", telefone="+5521900000002")
+        bia_id, _ = banco.salvar_convidado(bia, local(0))
+        banco.direcionar(bia_id, "A2")
+        [d_ana] = [d for d in banco.fila_do_supervisor(PAULA.telefone) if d.celula == "A1"]
+        seguinte = recusar(banco, d_ana.id, PAULA, "célula em pausa")
+        assert seguinte.direcionamento_id is None  # A2 lotou: fila do Join.

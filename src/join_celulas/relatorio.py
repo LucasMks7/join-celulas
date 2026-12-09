@@ -47,6 +47,7 @@ def resumo(simulacao: Simulacao) -> str:
         f"{total} convidados · {simulacao.com_sugestao} com sugestão "
         f"({simulacao.apta_em_primeiro} com célula apta em 1º) · "
         f"{simulacao.fila_manual} para a fila manual"
+        + (f" · {len(simulacao.repetidos)} repetido(s) no lote" if simulacao.repetidos else "")
     )
 
 
