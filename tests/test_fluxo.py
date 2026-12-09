@@ -330,3 +330,15 @@ class TestVagasEntrePlanilhas:
         [d_ana] = [d for d in banco.fila_do_supervisor(PAULA.telefone) if d.celula == "A1"]
         seguinte = recusar(banco, d_ana.id, PAULA, "célula em pausa")
         assert seguinte.direcionamento_id is None  # A2 lotou: fila do Join.
+
+
+class TestSupervisorQueLidera:
+    def test_mesma_pessoa_nos_dois_papeis(self, banco):
+        # Paula supervisiona a rede e lidera a A1.
+        banco.salvar_celula(celula("A1", PAULA, lider=PAULA), local(1))
+        convidado_id, d = preparar(banco, [(celula("A1", PAULA, lider=PAULA), 1)])
+        assert [x.id for x in banco.fila_do_supervisor(PAULA.telefone)] == [d]
+        aprovar(banco, d, PAULA)
+        [(c, e_lider)] = banco.celulas_da_pessoa(PAULA.telefone)
+        assert (c.codigo, e_lider) == ("A1", True)
+        assert [x.id for x in banco.convidados_da_celula("A1")] == [d]
