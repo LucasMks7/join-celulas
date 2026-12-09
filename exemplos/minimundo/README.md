@@ -1,8 +1,8 @@
 # Minimundo
 
-Uma rede pequena e fictícia, no formato de uma rede real, para ver o sistema funcionando e comparar regras. Nomes, telefones e ruas são inventados; só os bairros são reais, porque é a distância entre eles que o programa mede.
+Um setor pequeno e fictício, no formato de um setor real, para ver o sistema funcionando e comparar regras. Nomes, telefones e ruas são inventados; só os bairros são reais, porque é a distância entre eles que o programa mede.
 
-**Rede Branca:** Hélio supervisiona B1, B2 e B3; Cecília, B4, B5 e B6. Qualquer um dos dois aprova os convidados de qualquer célula da rede. Seis células de jovens na região de Jacarepaguá, com poucas vagas, como na vida real.
+**Setor Maré, da Rede Branca:** Hélio e Cecília supervisionam o setor, e qualquer um dos dois aprova os convidados de qualquer uma das seis células. Na planilha, cada um aparece nas linhas de três células; isso basta para os dois cuidarem do setor inteiro. Seis células de jovens na região de Jacarepaguá, com poucas vagas, como na vida real.
 
 ## Uma noite de domingo no Join
 
@@ -26,5 +26,7 @@ Nove respostas do formulário, com os defeitos de verdade:
 join-celulas carregar exemplos/minimundo/convidados.csv exemplos/minimundo/celulas.csv --acompanhamentos exemplos/minimundo/acompanhamentos.csv --banco minimundo.db
 join-celulas servir --banco minimundo.db
 ```
+
+Depois abra `http://127.0.0.1:8000/visao`: o caminho, o setor e onde está cada convidado, numa página só.
 
 Ou só as sugestões, no terminal: `join-celulas sugerir` com os mesmos arquivos. Um teste (`tests/test_minimundo.py`) confere que esta tabela continua verdadeira.

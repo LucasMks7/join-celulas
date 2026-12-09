@@ -35,3 +35,6 @@ Exemplo_*.txt
 
 # Referências de design do Lucas: citam a igreja, têm foto de pessoa real e o mascote do Join.
 Referência Design/
+
+# Versão local do minimundo com os nomes reais do exemplo do Lucas: nunca entra no repositório.
+exemplos/local/

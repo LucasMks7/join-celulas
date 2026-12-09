@@ -1,4 +1,4 @@
-"""As telas, servidas pelo FastAPI: a do supervisor, a do líder e a do Join.
+"""As telas, servidas pelo FastAPI: supervisor, líder, Join e a visão geral.
 
 A página é montada no servidor, com formulários HTML comuns: aprovar é
 um formulário com um botão. Funciona sem JavaScript, em qualquer
@@ -8,8 +8,8 @@ Cada pedido abre a própria conexão com o banco: o SQLite não divide uma
 conexão entre linhas de execução, e abrir um arquivo local custa pouco.
 
 Ainda sem login: quem usa escolhe o próprio nome na página inicial. O
-acesso por papel (Join, supervisor, líder, auxiliar) é a sessão 76; até
-lá, isto só roda no próprio computador, com dados fictícios.
+acesso por papel (Join, supervisor, líder) é a sessão 73; até lá, isto
+só roda no próprio computador.
 """
 
 from __future__ import annotations
@@ -82,16 +82,29 @@ legend { font-size: 14px; padding: 0; margin-bottom: 4px; }
 .escolhas input { accent-color: var(--verde); }
 .salvar { margin-top: 14px; }
 .telefone { font-weight: 600; font-size: 17px; text-decoration: none; }
+.passos { padding-left: 22px; margin: 8px 0 0; }
+.passos li { margin-bottom: 6px; }
+.numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 16px 0; }
+.numeros div { background: #fff; border: 1px solid var(--linha); border-radius: 12px; padding: 12px 14px; }
+.numeros b { display: block; font-size: 28px; line-height: 1.1; }
+.numeros span { font-size: 13px; color: var(--suave); }
+.rolagem { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--linha); }
+th { font-size: 13px; color: var(--suave); font-weight: 600; }
+td.num { text-align: right; white-space: nowrap; }
+.selo.azul { color: var(--azul); background: #e8eefc; }
+main.largo { max-width: 1040px; }
 """
 
 
-def _pagina(titulo: str, corpo: str) -> HTMLResponse:
+def _pagina(titulo: str, corpo: str, largo: bool = False) -> HTMLResponse:
     return HTMLResponse(f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>{escape(titulo)} · join-celulas</title><style>{_ESTILO}</style></head>
-<body><main>{corpo}</main></body></html>""")
+<body><main{' class="largo"' if largo else ''}>{corpo}</main></body></html>""")
 
 
 def _dias(convidado: Convidado) -> str:
@@ -121,16 +134,16 @@ _RECADOS = {
     "aprovado": ("ok", "Aprovado. O líder será avisado."),
     "recusado": ("ok", "Recusado. O convidado seguiu para a próxima sugestão: {celula}."),
     "recusado_join": ("ok", "Recusado. Não havia outra sugestão: o convidado foi para a fila do Join."),
-    "trocado_aprovado": ("ok", "Trocado e já aprovado na {celula}, que também é da sua rede."),
-    "trocado": ("ok", "Trocado. A {celula} é de outra rede e foi para os supervisores de lá."),
+    "trocado_aprovado": ("ok", "Trocado e já aprovado na {celula}, que também é do seu setor."),
+    "trocado": ("ok", "Trocado. A {celula} é de outro setor e foi para os supervisores de lá."),
     "motivo": ("erro", "Diga o motivo: é com ele que a equipe ajusta as sugestões."),
     "nao_permitida": ("erro", "Essa célula não serve para este convidado ou já foi tentada."),
-    "sem_permissao": ("erro", "Este convidado não está numa rede que você supervisiona."),
+    "sem_permissao": ("erro", "Este convidado não está num setor que você supervisiona."),
     "ja_decidido": ("erro", "Alguém já decidiu sobre este convidado."),
     "acompanhamento": ("ok", "Acompanhamento da {celula} salvo. Ele já pesa nas próximas sugestões."),
     "membros": ("erro", f"Informe quantos membros ativos a célula tem, de 0 a {fluxo.MAXIMO_DE_MEMBROS}."),
     "so_o_lider": ("erro", "Só o líder da célula informa o acompanhamento."),
-    "enviado": ("ok", "Enviado para os supervisores da rede da {celula}."),
+    "enviado": ("ok", "Enviado para os supervisores do setor da {celula}."),
     "fora_da_fila": ("erro", "Esse convidado já saiu da fila do Join."),
     "sem_arquivo": ("erro", "Escolha a planilha exportada do formulário (arquivo .csv)."),
 }
@@ -201,17 +214,20 @@ def criar_app(
         )
         itens = "".join(
             f'<li><a href="/supervisor/{pid}"><span><b>{escape(p.nome)}</b><br>'
-            f'<span class="opcao">{escape(", ".join(redes) or "sem rede")}</span></span>'
+            f'<span class="opcao">{escape(", ".join(setores))}</span></span>'
             f'<span class="contagem">{n} aguardando</span></a></li>'
-            for pid, p, redes, n in supervisores
+            for pid, p, setores, n in supervisores
         )
         return _pagina("Início", f"""
 <h1>join-celulas</h1>
 <p class="sub">Quem está usando?</p>
-<p class="aviso-dev">Versão de teste, com dados fictícios e ainda sem login: o acesso por papel chega na sessão 76.</p>
+<p class="aviso-dev">Versão de teste, ainda sem login: o acesso por papel chega na sessão 73.</p>
+<ul class="pessoas"><li><a href="/visao"><span><b>Visão geral</b><br>
+<span class="opcao">como funciona, os setores, as células e onde está cada convidado</span></span>
+<span class="contagem">abrir</span></a></li></ul>
 <h2 class="secao">Supervisores</h2>
 <ul class="pessoas">{itens or '<li class="vazio">Nenhum supervisor cadastrado. Rode <code>join-celulas carregar</code>.</li>'}</ul>
-<h2 class="secao">Líderes e auxiliares</h2>
+<h2 class="secao">Líderes</h2>
 <ul class="pessoas">{de_lideres or '<li class="vazio">Nenhuma célula cadastrada.</li>'}</ul>
 <h2 class="secao">Join</h2>
 <ul class="pessoas"><li><a href="/join"><span><b>Equipe de integração</b><br>
@@ -224,7 +240,7 @@ def criar_app(
             supervisor = banco.pessoa_por_id(pessoa_id)
             if supervisor is None:
                 raise HTTPException(404, "supervisor não encontrado")
-            redes = next((r for pid, _, r, _ in banco.supervisores() if pid == pessoa_id), ())
+            setores = next((st for pid, _, st, _ in banco.supervisores() if pid == pessoa_id), ())
             cartoes = [_cartao(banco, d, pessoa_id, agora()) for d in banco.fila_do_supervisor(supervisor.telefone)]
         total = len(cartoes)
         cabecalho = (
@@ -234,7 +250,7 @@ def criar_app(
         return _pagina(f"Fila de {supervisor.nome}", f"""
 <a href="/">← trocar de pessoa</a>
 <h1>{escape(supervisor.nome)}</h1>
-<p class="sub">{escape(", ".join(redes))} · {cabecalho}</p>
+<p class="sub">{escape(", ".join(setores))} · {cabecalho}</p>
 {_recado(dict(request.query_params))}
 {"".join(cartoes) or '<p class="vazio">Tudo em dia.</p>'}""")
 
@@ -301,8 +317,8 @@ def criar_app(
                 raise HTTPException(404, "líder não encontrado")
             mensais = banco.ultimos_acompanhamentos()
             secoes = [
-                _secao_da_celula(banco, celula, e_lider, mensais.get(celula.codigo), pessoa_id, agora())
-                for celula, e_lider in celulas
+                _secao_da_celula(banco, celula, mensais.get(celula.codigo), pessoa_id, agora())
+                for celula in celulas
             ]
         return _pagina(f"Células de {pessoa.nome}", f"""
 <a href="/">← trocar de pessoa</a>
@@ -338,6 +354,11 @@ def criar_app(
             except fluxo.MembrosInvalidos:
                 return voltar("membros")
         return voltar("acompanhamento")
+
+    @app.get("/visao", response_class=HTMLResponse)
+    def visao():
+        with abrir() as banco:
+            return _pagina("Visão geral", _tela_da_visao(banco, agora()), largo=True)
 
     @app.get("/join", response_class=HTMLResponse)
     def join(request: Request):
@@ -414,13 +435,13 @@ def _tela_do_join(banco: Banco, recado: str, agora: datetime) -> str:
 {recado}
 <article class="cartao"><h2>Enviar a planilha do formulário</h2>
 <p class="dados">Exporte as respostas do formulário "Quero uma célula" e envie o arquivo .csv como veio.
-Cada convidado novo recebe as sugestões e vai para os supervisores da rede da melhor célula.</p>
+Cada convidado novo recebe as sugestões e vai para os supervisores do setor da melhor célula.</p>
 <form method="post" action="/join/importar" enctype="multipart/form-data">
 <label for="planilha">Planilha (.csv)</label>
 <input type="file" id="planilha" name="planilha" accept=".csv,text/csv" required>
 <p class="salvar"><button class="aprovar">Enviar planilha</button></p></form></article>
 <h2 class="secao">Fila manual</h2>
-<p class="sub">Quem não teve célula adequada, teve todas as sugestões recusadas ou caiu numa rede sem supervisor.</p>
+<p class="sub">Quem não teve célula adequada, teve todas as sugestões recusadas ou caiu num setor sem supervisor.</p>
 {cartoes or '<p class="vazio">Ninguém na fila manual.</p>'}"""
 
 
@@ -448,7 +469,7 @@ def _cartao_do_join(banco: Banco, convidado_id: int, motivo: str, agora: datetim
     escolhas = "".join(
         f'<option value="{escape(s.celula.codigo)}">{escape(s.celula.codigo)} · {escape(s.celula.nome)}'
         f' · {escape(s.descricao.split(" · ")[0])} · {escape(s.celula.dia.rotulo)}'
-        f' · {escape(s.celula.rede or "sem rede")}</option>'
+        f' · {escape(s.celula.setor or "sem setor")}</option>'
         for s in opcoes
     )
     escolher = (
@@ -475,7 +496,6 @@ def _convidados_de(banco: Banco, codigos: Iterable[str]) -> list[Direcionamento]
 def _secao_da_celula(
     banco: Banco,
     celula: Celula,
-    e_lider: bool,
     ultimo: Acompanhamento | None,
     pessoa_id: int,
     agora: datetime,
@@ -483,21 +503,21 @@ def _secao_da_celula(
     """Uma célula na tela do líder: o acompanhamento do mês e os convidados."""
     cabecalho = (
         f'<p class="sub">{escape(celula.codigo)} · {escape(celula.nome)} · {escape(celula.dia.rotulo)}, '
-        f'{celula.horario:%H:%M} · {escape(celula.bairro)}{"" if e_lider else " · você é auxiliar"}</p>'
+        f'{celula.horario:%H:%M} · {escape(celula.bairro)}</p>'
     )
     convidados = banco.convidados_da_celula(celula.codigo)
     cartoes = "".join(_cartao_do_lider(banco, d, agora) for d in convidados)
     return f"""<section>
 {cabecalho}
-{_cartao_do_acompanhamento(celula, e_lider, ultimo, pessoa_id, agora)}
+{_cartao_do_acompanhamento(celula, ultimo, pessoa_id, agora)}
 <h2 class="secao">Seus convidados</h2>
-<p class="sub">Aprovados para a {escape(celula.codigo)} nos últimos 30 dias. Só o líder e os auxiliares veem o telefone.</p>
+<p class="sub">Aprovados para a {escape(celula.codigo)} nos últimos 30 dias. Só o líder vê o telefone.</p>
 {cartoes or '<p class="vazio">Nenhum convidado nos últimos 30 dias.</p>'}
 </section>"""
 
 
 def _cartao_do_acompanhamento(
-    celula: Celula, e_lider: bool, ultimo: Acompanhamento | None, pessoa_id: int, agora: datetime
+    celula: Celula, ultimo: Acompanhamento | None, pessoa_id: int, agora: datetime
 ) -> str:
     mes = _MESES[agora.month - 1]
     deste_mes = ultimo is not None and (ultimo.mes.year, ultimo.mes.month) == (agora.year, agora.month)
@@ -514,9 +534,6 @@ def _cartao_do_acompanhamento(
             f"{'s' if ultimo.membros_ativos != 1 else ''}, {_PRECISA_DE[ultimo.precisa_de]}."
         )
     titulo = f'<div class="titulo"><h2>Acompanhamento de {mes}</h2>{selo}</div>'
-    if not e_lider:
-        return f"""<article class="cartao">{titulo}
-<p class="dados">Quem informa é o líder, {escape(celula.lider.nome)}. {escape(historico)}</p></article>"""
 
     membros = ultimo.membros_ativos if deste_mes else ""
     marcado = ultimo.precisa_de if deste_mes else None
@@ -568,7 +585,7 @@ def _cartao(banco: Banco, d: Direcionamento, pessoa_id: int, agora: datetime) ->
     sugestoes = banco.sugestoes(d.convidado_id)
     posicao = next((i for i, (c, _, _) in enumerate(sugestoes, 1) if c == d.celula), None)
     motivo = next((m for c, _, m in sugestoes if c == d.celula), None)
-    ordem = f"{posicao}ª sugestão de {len(sugestoes)}" if posicao else "escolhida por um supervisor de outra rede"
+    ordem = f"{posicao}ª sugestão de {len(sugestoes)}" if posicao else "escolhida por um supervisor de outro setor"
 
     anteriores = [x for x in banco.direcionamentos_do_convidado(d.convidado_id) if x.id != d.id]
     historico = "".join(
@@ -609,3 +626,135 @@ def _cartao(banco: Banco, d: Direcionamento, pessoa_id: int, agora: datetime) ->
 <textarea id="motivo-r-{d.id}" name="motivo" required></textarea>
 <p><button class="perigo">Recusar</button></p></form></details>
 </article>"""
+
+
+# --- Visão geral -------------------------------------------------------------
+
+_ONDE_ESTA = {
+    Situacao.AGUARDANDO_SUPERVISOR: ("azul", "aguardando o supervisor"),
+    Situacao.APROVADO: ("verde", "com o líder"),
+    Situacao.LIDER_AVISADO: ("verde", "com o líder"),
+    Situacao.CONTATO_FEITO: ("cinza", "contato feito"),
+    Situacao.SEM_CONTATO: ("ambar", "sem contato"),
+}
+
+
+def _plural(n: int, singular: str, plural: str) -> str:
+    return f"{n} {singular if n == 1 else plural}"
+
+
+def _tela_da_visao(banco: Banco, agora: datetime) -> str:
+    """Uma página só para entender e mostrar o sistema: o caminho, os setores e cada convidado.
+
+    Não mostra telefones: é a página para compartilhar numa reunião.
+    """
+    celulas = banco.celulas()
+    ocupadas = banco.convidados_recentes()
+    no_join = dict(banco.fila_do_join())
+    linhas_convidados, contagem = [], {"azul": 0, "verde": 0, "ambar": 0}
+    for convidado_id, convidado in banco.convidados():
+        linha, classe = _linha_do_convidado(banco, convidado_id, convidado, no_join)
+        linhas_convidados.append(linha)
+        if classe in contagem:
+            contagem[classe] += 1
+
+    secoes = []
+    for setor, rede, supervisores in banco.setores():
+        do_setor = [c for c in celulas if c.setor == setor]
+        if not do_setor:
+            continue
+        nomes = ", ".join(p.nome for p in supervisores) or "nenhum: os convidados daqui vão para o Join"
+        linhas = "".join(_linha_da_celula(banco, c, ocupadas) for c in do_setor)
+        secoes.append(f"""<h2 class="secao">{escape(rede + " · " if rede else "")}{escape(setor)}</h2>
+<p class="sub">Supervisores: {escape(nomes)} · {_plural(len(do_setor), "célula", "células")}</p>
+<div class="rolagem"><table>
+<thead><tr><th>Célula</th><th>Líder</th><th>Onde e quando</th><th>Recebe</th><th class="num">Vagas no mês</th><th class="num">Aguardando</th><th class="num">Aprovados</th></tr></thead>
+<tbody>{linhas}</tbody></table></div>""")
+    sem_setor = [c for c in celulas if c.setor is None]
+    if sem_setor:
+        linhas = "".join(_linha_da_celula(banco, c, ocupadas) for c in sem_setor)
+        secoes.append(f"""<h2 class="secao">Sem setor</h2>
+<p class="sub">Ninguém aprova os convidados destas células: eles vão para o Join.</p>
+<div class="rolagem"><table><tbody>{linhas}</tbody></table></div>""")
+
+    total = len(linhas_convidados)
+    return f"""<a href="/">← início</a>
+<h1>Visão geral</h1>
+<p class="sub">Como os convidados chegam às células, e onde cada um está agora · {agora:%d/%m/%Y %H:%M}</p>
+<article class="cartao"><h2>Como funciona</h2>
+<ol class="passos">
+<li>O convidado preenche o formulário "Quero uma célula" no Join.</li>
+<li>O sistema compara o convidado com cada célula: elimina as de outro público, de outro sexo, inativas ou sem vaga, e ordena as que sobram pela distância, pelo dia preferido e pela carga do líder.</li>
+<li>A melhor vai para os <b>supervisores do setor</b> daquela célula. Qualquer um deles aprova, troca por outra célula ou recusa com o motivo; na recusa, o convidado segue para a próxima sugestão.</li>
+<li>Aprovado, o convidado aparece para o <b>líder</b>, que entra em contato.</li>
+<li>Quem não tem célula adequada, ou teve todas recusadas, vai para a <b>fila do Join</b>, onde uma pessoa escolhe.</li>
+</ol></article>
+<div class="numeros">
+<div><b>{total}</b><span>convidados</span></div>
+<div><b>{contagem["azul"]}</b><span>aguardando supervisor</span></div>
+<div><b>{contagem["verde"]}</b><span>com o líder</span></div>
+<div><b>{contagem["ambar"]}</b><span>na fila do Join</span></div>
+</div>
+{"".join(secoes) or '<p class="vazio">Nenhuma célula cadastrada.</p>'}
+<h2 class="secao">Convidados</h2>
+<p class="sub">Do cadastro mais antigo ao mais novo. A sugestão diz por que aquela célula foi escolhida.</p>
+<div class="rolagem"><table>
+<thead><tr><th>Convidado</th><th>Perfil</th><th>Onde está</th><th>Por quê</th><th>Caminho</th></tr></thead>
+<tbody>{"".join(linhas_convidados) or '<tr><td colspan="5">Nenhum convidado ainda.</td></tr>'}</tbody></table></div>"""
+
+
+def _linha_da_celula(banco: Banco, c: Celula, ocupadas: dict[str, int]) -> str:
+    aguardando = banco.aguardando_por_celula().get(c.codigo, 0)
+    aprovados = len(banco.convidados_da_celula(c.codigo))
+    if c.vagas is None:
+        vagas = "sem limite"
+    else:
+        vagas = f"{max(c.vagas - ocupadas.get(c.codigo, 0), 0)} de {c.vagas}"
+    publico = ", ".join(sorted(p.rotulo for p in c.publicos))
+    if c.so_para is Sexo.FEMININO:
+        publico += " · só mulheres"
+    elif c.so_para is Sexo.MASCULINO:
+        publico += " · só homens"
+    inativa = ' <span class="selo cinza">encerrada</span>' if not c.ativa else ""
+    return (
+        f"<tr><td><b>{escape(c.codigo)}</b> {escape(c.nome)}{inativa}</td>"
+        f"<td>{escape(c.lider.nome)}</td>"
+        f"<td>{escape(c.bairro)} · {escape(c.dia.rotulo)}, {c.horario:%H:%M}</td>"
+        f"<td>{escape(publico)}</td>"
+        f'<td class="num">{vagas}</td><td class="num">{aguardando}</td><td class="num">{aprovados}</td></tr>'
+    )
+
+
+def _linha_do_convidado(
+    banco: Banco, convidado_id: int, convidado: Convidado, no_join: dict[int, str]
+) -> tuple[str, str]:
+    """A linha do convidado na visão geral e a cor do selo, que também serve de contagem."""
+    direcionamentos = banco.direcionamentos_do_convidado(convidado_id)
+    sugestoes = banco.sugestoes(convidado_id)
+    atual = next((d for d in reversed(direcionamentos) if d.situacao is not Situacao.RECUSADO), None)
+    if convidado_id in no_join:
+        classe, onde = "ambar", "fila do Join"
+        motivo = no_join[convidado_id]
+        if motivo == "sem sugestão":
+            motivo = _por_que_sem_sugestao(banco, convidado_id, fluxo.opcoes(banco, convidado_id, 1))
+        porque = motivo
+    else:
+        classe, texto = _ONDE_ESTA[atual.situacao]
+        onde = f"{texto} · {atual.celula}"
+        posicao = next((i for i, (c, _, _) in enumerate(sugestoes, 1) if c == atual.celula), None)
+        motivo = next((m for c, _, m in sugestoes if c == atual.celula), None)
+        if posicao:
+            porque = f"{posicao}ª sugestão de {len(sugestoes)}: {motivo}"
+        else:
+            porque = atual.observacao or "escolhida por uma pessoa"
+    caminho = "; ".join(
+        f"{d.celula} recusada{': ' + d.observacao if d.observacao else ''}"
+        for d in direcionamentos if d.situacao is Situacao.RECUSADO
+    )
+    perfil = f"{convidado.publico.rotulo} · {convidado.bairro} · {_dias(convidado)}"
+    linha = (
+        f"<tr><td><b>{escape(convidado.nome)}</b></td><td>{escape(perfil)}</td>"
+        f'<td><span class="selo {classe}">{escape(onde)}</span></td>'
+        f"<td>{escape(porque)}</td><td>{escape(caminho or '—')}</td></tr>"
+    )
+    return linha, classe

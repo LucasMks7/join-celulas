@@ -1,12 +1,14 @@
-"""Guarda redes, pessoas, células, acompanhamentos, convidados e direcionamentos.
+"""Guarda redes, setores, pessoas, células, acompanhamentos, convidados e direcionamentos.
 
 SQLite com SQL escrito à mão. As mudanças de esquema são migrações
 numeradas: o número da última aplicada fica em `PRAGMA user_version`,
 e abrir um banco antigo aplica só as que faltam.
 
-A hierarquia é rede → supervisor → célula → líder e auxiliares. Uma
-pessoa é identificada pelo telefone, porque o mesmo líder pode
-aparecer em várias planilhas com o nome escrito de jeitos diferentes.
+A hierarquia é rede → setor → célula → líder. Os supervisores cuidam
+de um setor: qualquer um deles aprova o convidado de qualquer célula
+do setor. Uma pessoa é identificada pelo telefone, porque o mesmo líder
+pode aparecer em várias planilhas com o nome escrito de jeitos
+diferentes.
 """
 
 from __future__ import annotations
@@ -123,17 +125,40 @@ MIGRACOES: list[str] = [
         SELECT DISTINCT rede_id, supervisor_id FROM celulas
         WHERE rede_id IS NOT NULL AND supervisor_id IS NOT NULL;
     """,
+    # 3: o supervisor cuida de um setor, não da rede inteira (Lucas, 09/12:
+    # rede → distrito → área → setor → célula). Cada rede que já existia
+    # vira um setor com o mesmo nome, e os supervisores dela passam para
+    # ele: ninguém perde a fila. Os auxiliares saem do sistema.
+    """
+    CREATE TABLE setores (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL,
+        chave TEXT NOT NULL UNIQUE,  -- nome simplificado, como na rede
+        rede_id INTEGER REFERENCES redes(id)
+    );
+    CREATE TABLE supervisores_do_setor (
+        setor_id INTEGER NOT NULL REFERENCES setores(id) ON DELETE CASCADE,
+        pessoa_id INTEGER NOT NULL REFERENCES pessoas(id),
+        PRIMARY KEY (setor_id, pessoa_id)
+    );
+    ALTER TABLE celulas ADD COLUMN setor_id INTEGER REFERENCES setores(id);
+    INSERT INTO setores (nome, chave, rede_id) SELECT nome, chave, id FROM redes;
+    UPDATE celulas SET setor_id = (SELECT s.id FROM setores s WHERE s.rede_id = celulas.rede_id);
+    INSERT INTO supervisores_do_setor (setor_id, pessoa_id)
+        SELECT s.id, sr.pessoa_id FROM supervisores_da_rede sr
+        JOIN setores s ON s.rede_id = sr.rede_id;
+    DROP TABLE supervisores_da_rede;
+    DROP TABLE auxiliares;
+    """,
 ]
 
-# Quem pode decidir sobre a célula `c`: os supervisores da rede dela e,
-# se houver, o supervisor anotado na própria célula. `:telefone` é quem pergunta.
-_PODE_DECIDIR = """(
-    c.supervisor_id = (SELECT id FROM pessoas WHERE telefone = :telefone)
-    OR c.rede_id IN (
-        SELECT sr.rede_id FROM supervisores_da_rede sr
-        JOIN pessoas p ON p.id = sr.pessoa_id
-        WHERE p.telefone = :telefone)
-)"""
+# Quem pode decidir sobre a célula `c`: os supervisores do setor dela.
+# `:telefone` é quem pergunta. Célula sem setor não tem quem decida: o
+# convidado dela vai para o Join.
+_PODE_DECIDIR = """c.setor_id IN (
+    SELECT ss.setor_id FROM supervisores_do_setor ss
+    JOIN pessoas p ON p.id = ss.pessoa_id
+    WHERE p.telefone = :telefone)"""
 
 # O mesmo telefone dentro deste prazo é a mesma visita: quem preencheu o
 # formulário duas vezes não vira dois convidados.
@@ -261,6 +286,35 @@ class Banco:
     def redes(self) -> list[str]:
         return [r["nome"] for r in self._con.execute("SELECT nome FROM redes ORDER BY chave")]
 
+    def salvar_setor(self, nome: str, rede: str | None = None) -> int:
+        """Pelo nome simplificado. A rede, se vier, atualiza a anterior."""
+        nome = " ".join(nome.split())
+        rede_id = self.salvar_rede(rede) if rede else None
+        with self._con:
+            self._con.execute(
+                """INSERT INTO setores (nome, chave, rede_id) VALUES (?, ?, ?)
+                   ON CONFLICT (chave) DO UPDATE SET rede_id = COALESCE(excluded.rede_id, setores.rede_id)""",
+                (nome, simplificar(nome), rede_id),
+            )
+        return self._con.execute("SELECT id FROM setores WHERE chave = ?", (simplificar(nome),)).fetchone()[0]
+
+    def setores(self) -> list[tuple[str, str | None, tuple[Pessoa, ...]]]:
+        """(setor, rede, supervisores) de cada setor, em ordem de rede e de setor."""
+        linhas = self._con.execute(
+            """SELECT s.nome, r.nome AS rede, p.nome AS p_nome, p.telefone, p.email
+               FROM setores s
+               LEFT JOIN redes r ON r.id = s.rede_id
+               LEFT JOIN supervisores_do_setor ss ON ss.setor_id = s.id
+               LEFT JOIN pessoas p ON p.id = ss.pessoa_id
+               ORDER BY r.chave, s.chave, p.nome"""
+        )
+        setores: dict[str, tuple[str | None, list[Pessoa]]] = {}
+        for linha in linhas:
+            _, pessoas = setores.setdefault(linha["nome"], (linha["rede"], []))
+            if linha["p_nome"]:
+                pessoas.append(Pessoa(linha["p_nome"], linha["telefone"], linha["email"]))
+        return [(nome, rede, tuple(pessoas)) for nome, (rede, pessoas) in setores.items()]
+
     def salvar_pessoa(self, pessoa: Pessoa) -> int:
         """Pelo telefone: a mesma pessoa tem o nome e o e-mail atualizados."""
         with self._con:
@@ -283,56 +337,48 @@ class Banco:
         linha = self._con.execute("SELECT * FROM pessoas WHERE id = ?", (pessoa_id,)).fetchone()
         return Pessoa(linha["nome"], linha["telefone"], linha["email"]) if linha else None
 
-    def adicionar_supervisor_da_rede(self, rede: str, pessoa: Pessoa) -> None:
-        """Para a rede que tem supervisor, mas nenhuma célula com ele anotado."""
-        rede_id = self.salvar_rede(rede)
+    def adicionar_supervisor_do_setor(self, setor: str, pessoa: Pessoa, rede: str | None = None) -> None:
+        """Para o supervisor que nenhuma linha da planilha de células cita."""
+        setor_id = self.salvar_setor(setor, rede)
         pessoa_id = self.salvar_pessoa(pessoa)
         with self._con:
             self._con.execute(
-                "INSERT OR IGNORE INTO supervisores_da_rede (rede_id, pessoa_id) VALUES (?, ?)",
-                (rede_id, pessoa_id),
+                "INSERT OR IGNORE INTO supervisores_do_setor (setor_id, pessoa_id) VALUES (?, ?)",
+                (setor_id, pessoa_id),
             )
 
     def supervisores(self) -> list[tuple[int, Pessoa, tuple[str, ...], int]]:
-        """(id, pessoa, redes, convidados aguardando), em ordem de nome."""
+        """(id, pessoa, setores, convidados aguardando), em ordem de nome."""
         linhas = self._con.execute(
-            """SELECT p.id, p.nome, p.telefone, p.email, r.nome AS rede FROM pessoas p
-               JOIN supervisores_da_rede sr ON sr.pessoa_id = p.id
-               JOIN redes r ON r.id = sr.rede_id
-               UNION
-               SELECT p.id, p.nome, p.telefone, p.email, r.nome FROM pessoas p
-               JOIN celulas c ON c.supervisor_id = p.id
-               LEFT JOIN redes r ON r.id = c.rede_id
-               ORDER BY 2, 5"""
-        ).fetchall()
+            """SELECT p.id, p.nome, p.telefone, p.email, s.nome AS setor FROM pessoas p
+               JOIN supervisores_do_setor ss ON ss.pessoa_id = p.id
+               JOIN setores s ON s.id = ss.setor_id
+               ORDER BY p.nome, s.chave"""
+        )
         pessoas: dict[int, tuple[Pessoa, list[str]]] = {}
         for linha in linhas:
-            pessoa, redes = pessoas.setdefault(
+            _, setores = pessoas.setdefault(
                 linha["id"], (Pessoa(linha["nome"], linha["telefone"], linha["email"]), [])
             )
-            if linha["rede"] and linha["rede"] not in redes:
-                redes.append(linha["rede"])
+            setores.append(linha["setor"])
         return [
-            (pid, pessoa, tuple(redes), len(self.fila_do_supervisor(pessoa.telefone)))
-            for pid, (pessoa, redes) in pessoas.items()
+            (pid, pessoa, tuple(setores), len(self.fila_do_supervisor(pessoa.telefone)))
+            for pid, (pessoa, setores) in pessoas.items()
         ]
 
     def pode_decidir(self, telefone: str, codigo: str) -> bool:
-        """Se a pessoa supervisiona a célula, direto ou pela rede dela."""
+        """Se a pessoa supervisiona o setor da célula."""
         return self._con.execute(
             f"SELECT 1 FROM celulas c WHERE c.codigo = :codigo AND {_PODE_DECIDIR}",
             {"codigo": codigo, "telefone": telefone},
         ).fetchone() is not None
 
     def lideres(self) -> list[tuple[int, Pessoa, tuple[str, ...]]]:
-        """(id, pessoa, células que lidera ou auxilia), em ordem de nome."""
+        """(id, pessoa, células que lidera), em ordem de nome."""
         linhas = self._con.execute(
             """SELECT p.id, p.nome, p.telefone, p.email, c.codigo AS celula FROM pessoas p
                JOIN celulas c ON c.lider_id = p.id
-               UNION
-               SELECT p.id, p.nome, p.telefone, p.email, a.celula FROM pessoas p
-               JOIN auxiliares a ON a.pessoa_id = p.id
-               ORDER BY 2, 5"""
+               ORDER BY p.nome, c.codigo"""
         )
         pessoas: dict[int, tuple[Pessoa, list[str]]] = {}
         for linha in linhas:
@@ -342,26 +388,27 @@ class Banco:
             celulas.append(linha["celula"])
         return [(pid, pessoa, tuple(celulas)) for pid, (pessoa, celulas) in pessoas.items()]
 
-    def celulas_da_pessoa(self, telefone: str) -> list[tuple[Celula, bool]]:
-        """(célula, é o líder) de cada célula que a pessoa lidera ou auxilia."""
-        return [
-            (c, c.lider.telefone == telefone)
-            for c in self.celulas()
-            if c.lider.telefone == telefone or any(a.telefone == telefone for a in c.auxiliares)
-        ]
+    def celulas_da_pessoa(self, telefone: str) -> list[Celula]:
+        """As células que a pessoa lidera."""
+        return [c for c in self.celulas() if c.lider.telefone == telefone]
 
     # --- Células ----------------------------------------------------------
 
     def salvar_celula(self, celula: Celula, local: Local | None = None) -> None:
-        """Cria ou atualiza pelo código. Auxiliares são substituídos pela lista nova."""
+        """Cria ou atualiza pelo código.
+
+        O supervisor da linha passa a supervisionar o setor da célula. Com
+        dois supervisores no setor, basta cada um aparecer em uma linha.
+        """
         rede_id = self.salvar_rede(celula.rede) if celula.rede else None
+        setor_id = self.salvar_setor(celula.setor, celula.rede) if celula.setor else None
         lider_id = self.salvar_pessoa(celula.lider)
         supervisor_id = self.salvar_pessoa(celula.supervisor) if celula.supervisor else None
-        auxiliares = [self.salvar_pessoa(p) for p in celula.auxiliares]
         valores = {
             "codigo": celula.codigo,
             "nome": celula.nome,
             "rede_id": rede_id,
+            "setor_id": setor_id,
             "campus": celula.campus,
             "dia": celula.dia.value,
             "horario": f"{celula.horario:%H:%M}",
@@ -388,43 +435,30 @@ class Banco:
                 f"ON CONFLICT (codigo) DO UPDATE SET {atualizar}",
                 valores,
             )
-            if rede_id is not None and supervisor_id is not None:
+            if setor_id is not None and supervisor_id is not None:
                 self._con.execute(
-                    "INSERT OR IGNORE INTO supervisores_da_rede (rede_id, pessoa_id) VALUES (?, ?)",
-                    (rede_id, supervisor_id),
+                    "INSERT OR IGNORE INTO supervisores_do_setor (setor_id, pessoa_id) VALUES (?, ?)",
+                    (setor_id, supervisor_id),
                 )
-            self._con.execute("DELETE FROM auxiliares WHERE celula = ?", (celula.codigo,))
-            self._con.executemany(
-                "INSERT INTO auxiliares (celula, pessoa_id) VALUES (?, ?)",
-                [(celula.codigo, p) for p in auxiliares],
-            )
 
     def celulas(self, so_ativas: bool = False) -> list[Celula]:
         sql = """
-            SELECT c.*, r.nome AS rede,
+            SELECT c.*, r.nome AS rede, st.nome AS setor,
                    l.nome AS l_nome, l.telefone AS l_tel, l.email AS l_email,
                    s.nome AS s_nome, s.telefone AS s_tel, s.email AS s_email
             FROM celulas c
             JOIN pessoas l ON l.id = c.lider_id
             LEFT JOIN pessoas s ON s.id = c.supervisor_id
             LEFT JOIN redes r ON r.id = c.rede_id
+            LEFT JOIN setores st ON st.id = c.setor_id
         """
         if so_ativas:
             sql += " WHERE c.ativa = 1"
         sql += " ORDER BY c.codigo"
-        auxiliares: dict[str, list[Pessoa]] = {}
-        for linha in self._con.execute(
-            """SELECT a.celula, p.nome, p.telefone, p.email
-               FROM auxiliares a JOIN pessoas p ON p.id = a.pessoa_id
-               ORDER BY p.nome"""
-        ):
-            auxiliares.setdefault(linha["celula"], []).append(
-                Pessoa(linha["nome"], linha["telefone"], linha["email"])
-            )
-        return [self._celula(linha, tuple(auxiliares.get(linha["codigo"], ()))) for linha in self._con.execute(sql)]
+        return [self._celula(linha) for linha in self._con.execute(sql)]
 
     @staticmethod
-    def _celula(linha: sqlite3.Row, auxiliares: tuple[Pessoa, ...]) -> Celula:
+    def _celula(linha: sqlite3.Row) -> Celula:
         supervisor = Pessoa(linha["s_nome"], linha["s_tel"], linha["s_email"]) if linha["s_nome"] else None
         return Celula(
             codigo=linha["codigo"],
@@ -443,7 +477,7 @@ class Banco:
             lider=Pessoa(linha["l_nome"], linha["l_tel"], linha["l_email"]),
             supervisor=supervisor,
             rede=linha["rede"],
-            auxiliares=auxiliares,
+            setor=linha["setor"],
         )
 
     def celula(self, codigo: str) -> Celula | None:
@@ -559,6 +593,11 @@ class Banco:
         )
         return convidado, _local(linha)
 
+    def convidados(self) -> list[tuple[int, Convidado]]:
+        """Todos os convidados, do cadastro mais antigo ao mais novo."""
+        ids = [linha["id"] for linha in self._con.execute("SELECT id FROM convidados ORDER BY cadastrado_em, id")]
+        return [(i, self.convidado(i)[0]) for i in ids]
+
     # --- Sugestões e direcionamentos -------------------------------------------
 
     def guardar_sugestoes(self, convidado_id: int, resultado: Resultado) -> None:
@@ -583,7 +622,7 @@ class Banco:
         ]
 
     def direcionar(self, convidado_id: int, celula: str) -> int:
-        """Envia o convidado para a fila do supervisor da célula."""
+        """Envia o convidado para a fila dos supervisores do setor da célula."""
         agora = self._agora().isoformat(timespec="seconds")
         with self._con:
             cursor = self._con.execute(
@@ -633,7 +672,7 @@ class Banco:
 
         Duas situações: nenhum direcionamento em andamento (todas as
         sugestões recusadas, ou nenhuma), ou um direcionamento esperando
-        numa célula sem supervisor.
+        numa célula cujo setor não tem supervisor.
         """
         sem_caminho = self._con.execute(
             """SELECT c.id FROM convidados c
@@ -646,8 +685,8 @@ class Banco:
         sem_supervisor = self._con.execute(
             """SELECT d.convidado_id, d.celula FROM direcionamentos d
                JOIN celulas c ON c.codigo = d.celula
-               WHERE d.situacao = ? AND c.supervisor_id IS NULL
-                 AND NOT EXISTS (SELECT 1 FROM supervisores_da_rede sr WHERE sr.rede_id = c.rede_id)
+               WHERE d.situacao = ?
+                 AND NOT EXISTS (SELECT 1 FROM supervisores_do_setor ss WHERE ss.setor_id = c.setor_id)
                ORDER BY d.criado_em, d.id""",
             (Situacao.AGUARDANDO_SUPERVISOR.value,),
         )
@@ -659,11 +698,11 @@ class Banco:
                 fila.append((linha["id"], f"{recusas} {plural}, sem outra opção"))
             else:
                 fila.append((linha["id"], "sem sugestão"))
-        fila += [(linha["convidado_id"], f"nem a célula {linha['celula']} nem a rede dela têm supervisor") for linha in sem_supervisor]
+        fila += [(linha["convidado_id"], f"o setor da célula {linha['celula']} não tem supervisor") for linha in sem_supervisor]
         return fila
 
     def fila_do_supervisor(self, telefone: str) -> list[Direcionamento]:
-        """O que espera a aprovação nas células e redes da pessoa, do mais antigo ao mais novo."""
+        """O que espera a aprovação nos setores da pessoa, do mais antigo ao mais novo."""
         linhas = self._con.execute(
             f"""SELECT d.* FROM direcionamentos d
                 JOIN celulas c ON c.codigo = d.celula
@@ -672,6 +711,14 @@ class Banco:
             {"telefone": telefone, "aguardando": Situacao.AGUARDANDO_SUPERVISOR.value},
         )
         return [_direcionamento(linha) for linha in linhas]
+
+    def aguardando_por_celula(self) -> dict[str, int]:
+        """Quantos convidados esperam o supervisor em cada célula."""
+        linhas = self._con.execute(
+            "SELECT celula, COUNT(*) AS total FROM direcionamentos WHERE situacao = ? GROUP BY celula",
+            (Situacao.AGUARDANDO_SUPERVISOR.value,),
+        )
+        return {linha["celula"]: linha["total"] for linha in linhas}
 
     def convidados_da_celula(self, codigo: str, dias: int = 30) -> list[Direcionamento]:
         """Os aceitos para a célula nos últimos dias, do mais recente ao mais antigo.

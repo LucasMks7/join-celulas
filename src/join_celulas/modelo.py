@@ -109,7 +109,7 @@ class Convidado:
 
 @dataclass(frozen=True)
 class Pessoa:
-    """Alguém da liderança: líder, auxiliar ou supervisor."""
+    """Alguém da liderança: líder ou supervisor."""
 
     nome: str
     telefone: str
@@ -125,8 +125,10 @@ class Celula:
     pelo sexo (célula só de mulheres ou só de homens); None aceita
     todos. `vagas` None quer dizer sem limite declarado.
 
-    A hierarquia é rede → supervisor → célula → líder e auxiliares. O
-    supervisor da célula é quem aprova os convidados enviados a ela.
+    A hierarquia é rede → setor → célula → líder. Os supervisores do
+    setor aprovam os convidados enviados a qualquer célula dele;
+    `supervisor` é o que veio na linha da planilha. Distrito e área ainda
+    não entram: não mudam quem aprova.
     """
 
     codigo: str
@@ -145,7 +147,7 @@ class Celula:
     vagas: int | None = None
     ativa: bool = True
     rede: str | None = None
-    auxiliares: tuple[Pessoa, ...] = ()
+    setor: str | None = None
 
 
 @dataclass(frozen=True)

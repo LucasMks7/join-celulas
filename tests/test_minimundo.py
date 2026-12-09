@@ -4,7 +4,7 @@ A localização de verdade usa a internet; aqui cada bairro tem uma
 coordenada fixa, aproximada, para o teste não depender da rede.
 """
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -77,3 +77,15 @@ def test_formulario_enviado_duas_vezes_e_telefone_sem_o_9():
     assert len(ler_convidados(PASTA / "convidados.csv").erros) == 1  # Heitor: telefone sem o 9.
     simulacao = simular(convidados, celulas, LocalizadorDosBairros(), hoje=date(2026, 12, 9))
     assert [c.nome for c in simulacao.repetidos] == ["Alice Exemplo"]
+
+
+def test_um_setor_com_dois_supervisores_que_veem_tudo():
+    """Como no exemplo real: os dois supervisores cuidam das seis células do setor."""
+    convidados, celulas, acompanhamentos = planilhas()
+    with Banco(":memory:", agora=lambda: datetime(2026, 12, 9, 10)) as banco:
+        carga = carregar(banco, convidados, celulas, LocalizadorDosBairros(), acompanhamentos)
+        [(setor, rede, supervisores)] = banco.setores()
+        assert (setor, rede) == ("Setor Maré", "Rede Branca")
+        assert [p.nome for p in supervisores] == ["Cecília Supervisora", "Hélio Supervisor"]
+        filas = [len(banco.fila_do_supervisor(p.telefone)) for p in supervisores]
+        assert filas == [carga.para_supervisores] * 2 == [6, 6]

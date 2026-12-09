@@ -68,6 +68,33 @@ class TestPaginas:
         assert cliente.get("/supervisor/9999").status_code == 404
 
 
+class TestVisaoGeral:
+    def test_mostra_o_caminho_os_setores_e_cada_convidado(self, cliente, caminho):
+        pagina = cliente.get("/visao").text
+        assert "Como funciona" in pagina and "supervisores do setor" in pagina
+        assert "Supervisores: Paula Supervisora" in pagina
+        with Banco(caminho) as banco:
+            nomes = [c.nome for _, c in banco.convidados()]
+            no_join = len(banco.fila_do_join())
+        assert nomes and all(n in pagina for n in nomes)
+        assert f"<b>{no_join}</b><span>na fila do Join" in pagina
+
+    def test_nao_mostra_telefones(self, cliente):
+        pagina = cliente.get("/visao").text
+        assert "+5521" not in pagina and "90000-" not in pagina
+
+    def test_diz_por_que_a_celula_foi_sugerida(self, cliente, caminho):
+        pid, d = primeiro_da_fila(caminho, "Paula Supervisora")
+        cliente.post(f"/direcionamentos/{d.id}/aprovar", data={"por": pid})
+        pagina = cliente.get("/visao").text
+        assert f"com o líder · {d.celula}" in pagina
+        assert "ª sugestão de" in pagina
+
+    def test_banco_vazio(self, tmp_path):
+        pagina = TestClient(criar_app(tmp_path / "vazio.db")).get("/visao").text
+        assert "Nenhuma célula cadastrada" in pagina and "Nenhum convidado ainda" in pagina
+
+
 class TestDecisoes:
     def test_aprovar(self, cliente, caminho):
         pid, d = primeiro_da_fila(caminho, "Paula Supervisora")
@@ -83,13 +110,13 @@ class TestDecisoes:
         assert "Alguém já decidiu" in pagina
 
     def test_outro_supervisor_nao_aprova(self, cliente, caminho):
-        # Um convidado da Rede Azul, que só a Paula supervisiona.
+        # Um convidado do setor Rede Azul, que só a Paula supervisiona.
         with Banco(caminho) as banco:
             paula = next(p for _, p, _, _ in banco.supervisores() if p.nome == "Paula Supervisora")
-            d = next(x for x in banco.fila_do_supervisor(paula.telefone) if banco.celula(x.celula).rede == "Rede Azul")
+            d = next(x for x in banco.fila_do_supervisor(paula.telefone) if banco.celula(x.celula).setor == "Rede Azul")
         roberto, _ = primeiro_da_fila(caminho, "Roberto Supervisor")
         pagina = cliente.post(f"/direcionamentos/{d.id}/aprovar", data={"por": roberto}).text
-        assert "não está numa rede que você supervisiona" in pagina
+        assert "não está num setor que você supervisiona" in pagina
         assert situacao(caminho, d.id).situacao is Situacao.AGUARDANDO_SUPERVISOR
 
     def test_recusar_sem_motivo(self, cliente, caminho):
@@ -127,7 +154,7 @@ def lider_da_celula(caminho, codigo):
 class TestTelaDoLider:
     def test_inicio_lista_os_lideres(self, cliente):
         pagina = cliente.get("/").text
-        assert "Líderes e auxiliares" in pagina and "Marcos Líder" in pagina
+        assert "Líderes" in pagina and "auxiliar" not in pagina and "Marcos Líder" in pagina
 
     def test_convidado_aprovado_aparece_com_telefone(self, cliente, caminho):
         pid, d = primeiro_da_fila(caminho, "Paula Supervisora")
@@ -235,7 +262,7 @@ class TestTelaDoJoin:
             opcoes = fluxo.opcoes(banco, convidado_id)
         codigo = opcoes[0].celula.codigo
         pagina = cliente.post(f"/join/convidados/{convidado_id}/direcionar", data={"celula": codigo}).text
-        assert f"Enviado para os supervisores da rede da {codigo}" in pagina
+        assert f"Enviado para os supervisores do setor da {codigo}" in pagina
         with Banco(caminho) as banco:
             assert banco.fila_do_join() == []
             [d] = banco.direcionamentos_do_convidado(convidado_id)

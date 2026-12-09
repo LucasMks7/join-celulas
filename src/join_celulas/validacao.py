@@ -351,12 +351,18 @@ def celula_da_planilha(campos: Mapping[str, object]) -> Celula:
             "supervisor_telefone": lambda v: normalizar_telefone(v) if (v or "").strip() else None,
             "supervisor_email": normalizar_email,
             "rede": _texto_opcional,
+            "setor": _texto_opcional,
         },
     )
+    # Planilha sem a coluna setor (anterior à sessão 72): a rede inteira
+    # funciona como um setor só, como era antes.
+    setor = valores["setor"] or valores["rede"]
     supervisor = None
     if valores["supervisor_nome"]:
         if not valores["supervisor_telefone"]:
             raise DadosInvalidos({"supervisor_telefone": "obrigatório quando há supervisor"})
+        if not setor:
+            raise DadosInvalidos({"setor": "obrigatório quando há supervisor: é o setor que ele supervisiona"})
         supervisor = Pessoa(
             valores["supervisor_nome"],
             valores["supervisor_telefone"],
@@ -380,4 +386,5 @@ def celula_da_planilha(campos: Mapping[str, object]) -> Celula:
         lider=Pessoa(valores["lider_nome"], valores["lider_telefone"], valores["lider_email"]),
         supervisor=supervisor,
         rede=valores["rede"],
+        setor=setor,
     )

@@ -1,4 +1,4 @@
-"""Banco SQLite: hierarquia, acompanhamento mensal, convidados e direcionamentos."""
+"""Banco SQLite: hierarquia (rede, setor, célula), acompanhamento mensal, convidados e direcionamentos."""
 
 import sqlite3
 from dataclasses import replace
@@ -18,7 +18,7 @@ EXEMPLOS = Path(__file__).parent.parent / "exemplos"
 
 LIDER = Pessoa("Marcos Líder", "+5521900001001", "marcos@exemplo.com")
 SUPERVISORA = Pessoa("Paula Supervisora", "+5521900002001")
-AUXILIAR = Pessoa("Rui Auxiliar", "+5521900003001")
+OUTRO_SUPERVISOR = Pessoa("Rui Supervisor", "+5521900002002")
 LOCAL = Local(Coordenada(-23.01, -43.45), Precisao.BAIRRO)
 
 CELULA = Celula(
@@ -35,7 +35,7 @@ CELULA = Celula(
     supervisor=SUPERVISORA,
     vagas=5,
     rede="Rede Azul",
-    auxiliares=(AUXILIAR,),
+    setor="Setor Oeste",
 )
 
 CONVIDADA = Convidado(
@@ -82,18 +82,39 @@ class TestMigracoes:
         with Banco(arquivo) as b:
             assert b.redes() == ["Rede Azul"]
 
-    def test_migracao_2_leva_os_supervisores_das_celulas_para_a_rede(self, tmp_path):
+    def test_migracao_3_transforma_cada_rede_num_setor(self, tmp_path, monkeypatch):
+        """Um banco da versão 2 (supervisor da rede, auxiliares) abre sem perder a fila."""
         arquivo = tmp_path / "join.db"
-        with Banco(arquivo) as b:
-            b.salvar_celula(CELULA, LOCAL)
-        # Volta o arquivo para a versão 1: a supervisora só anotada na célula.
+        monkeypatch.setattr(modulo, "MIGRACOES", MIGRACOES[:2])
+        Banco(arquivo).fechar()
         con = sqlite3.connect(arquivo)
-        con.executescript("DROP TABLE supervisores_da_rede; PRAGMA user_version = 1;")
+        con.executescript("""
+            INSERT INTO redes (id, nome, chave) VALUES (1, 'Rede Azul', 'rede azul');
+            INSERT INTO pessoas (id, nome, telefone) VALUES
+                (1, 'Marcos Líder', '+5521900001001'), (2, 'Paula Supervisora', '+5521900002001'),
+                (3, 'Rui Auxiliar', '+5521900003001');
+            INSERT INTO celulas (codigo, nome, rede_id, campus, dia, horario, endereco, bairro, cidade,
+                                 publicos, lider_id)
+                VALUES ('C01', 'Casais', 1, 'Sede', 'terca', '20:30', 'Rua', 'Recreio', 'Rio de Janeiro',
+                        'jovem_casado', 1);
+            INSERT INTO supervisores_da_rede VALUES (1, 2);
+            INSERT INTO auxiliares VALUES ('C01', 3);
+            INSERT INTO convidados (id, nome, telefone, sexo, endereco, bairro, cidade, publico, culto,
+                                    dias, cadastrado_em)
+                VALUES (1, 'Ana', '+5521900000001', 'feminino', 'Rua', 'Recreio', 'Rio de Janeiro',
+                        'jovem_casado', 'Culto', '', '2026-12-07T11:52:00');
+            INSERT INTO direcionamentos (convidado_id, celula, situacao, criado_em, atualizado_em)
+                VALUES (1, 'C01', 'aguardando_supervisor', '2026-12-07T12:00:00', '2026-12-07T12:00:00');
+        """)
         con.close()
+        monkeypatch.setattr(modulo, "MIGRACOES", MIGRACOES)
         with Banco(arquivo) as b:
-            assert b.versao == 2
-            [(_, pessoa, redes, _)] = b.supervisores()
-            assert pessoa.nome == SUPERVISORA.nome and redes == ("Rede Azul",)
+            assert b.versao == 3
+            assert b.celula("C01").setor == "Rede Azul"
+            assert b.setores() == [("Rede Azul", "Rede Azul", (SUPERVISORA,))]
+            [na_fila] = b.fila_do_supervisor(SUPERVISORA.telefone)
+            assert na_fila.celula == "C01"
+            assert [p.nome for _, p, _ in b.lideres()] == ["Marcos Líder"]  # O auxiliar saiu.
 
     def test_migracao_com_erro_nao_deixa_nada_pela_metade(self, tmp_path, monkeypatch):
         arquivo = tmp_path / "join.db"
@@ -125,17 +146,16 @@ class TestHierarquia:
         banco.salvar_celula(replace(CELULA, codigo="C02", lider=Pessoa("Marcos", LIDER.telefone)))
         assert banco.pessoa(LIDER.telefone) == Pessoa("Marcos", LIDER.telefone, LIDER.email)
 
-    def test_atualizar_celula_troca_os_auxiliares(self, banco):
+    def test_atualizar_celula_troca_o_setor_e_a_situacao(self, banco):
         banco.salvar_celula(CELULA)
-        outro = Pessoa("Sara Auxiliar", "+5521900003002")
-        banco.salvar_celula(replace(CELULA, auxiliares=(outro,), ativa=False))
+        banco.salvar_celula(replace(CELULA, setor="Setor Sul", ativa=False))
         [celula] = banco.celulas()
-        assert celula.auxiliares == (outro,)
+        assert celula.setor == "Setor Sul"
         assert not celula.ativa
         assert banco.celulas(so_ativas=True) == []
 
-    def test_sem_rede_nem_supervisor(self, banco):
-        sozinha = replace(CELULA, rede=None, supervisor=None, auxiliares=())
+    def test_sem_rede_nem_setor_nem_supervisor(self, banco):
+        sozinha = replace(CELULA, rede=None, setor=None, supervisor=None)
         banco.salvar_celula(sozinha)
         assert banco.celulas() == [sozinha]
         assert banco.locais_das_celulas() == {"C01": None}
@@ -145,6 +165,56 @@ class TestHierarquia:
         assert banco.importar_celulas(celulas) == 8
         assert banco.celulas() == sorted(celulas, key=lambda c: c.codigo)
         assert banco.redes() == ["Rede Azul", "Rede Branca", "Rede Laranja"]
+
+    def test_setor_com_grafias_diferentes_e_o_mesmo(self, banco):
+        assert banco.salvar_setor("Setor Oeste") == banco.salvar_setor(" setor  OESTE", "Rede Azul")
+        assert banco.setores() == [("Setor Oeste", "Rede Azul", ())]
+
+
+class TestSupervisaoPorSetor:
+    """Os supervisores cuidam do setor: cada um aprova qualquer célula dele, e só dele."""
+
+    @pytest.fixture
+    def setor(self, banco):
+        # Duas células no Setor Oeste, cada linha citando um supervisor; uma
+        # célula de outro setor da mesma rede.
+        banco.salvar_celula(CELULA)
+        banco.salvar_celula(replace(CELULA, codigo="C02", supervisor=OUTRO_SUPERVISOR))
+        banco.salvar_celula(
+            replace(CELULA, codigo="C03", setor="Setor Leste", supervisor=Pessoa("Lia Supervisora", "+5521900002003"))
+        )
+        return banco
+
+    def test_os_dois_supervisores_cuidam_das_duas_celulas_do_setor(self, setor):
+        for supervisor in (SUPERVISORA, OUTRO_SUPERVISOR):
+            assert setor.pode_decidir(supervisor.telefone, "C01")
+            assert setor.pode_decidir(supervisor.telefone, "C02")
+
+    def test_outro_setor_da_mesma_rede_fica_de_fora(self, setor):
+        assert not setor.pode_decidir(SUPERVISORA.telefone, "C03")
+        assert not setor.pode_decidir("+5521900002003", "C01")
+
+    def test_lista_de_setores_com_supervisores(self, setor):
+        assert setor.setores() == [
+            ("Setor Leste", "Rede Azul", (Pessoa("Lia Supervisora", "+5521900002003"),)),
+            ("Setor Oeste", "Rede Azul", (SUPERVISORA, OUTRO_SUPERVISOR)),
+        ]
+        assert {p.nome: st for _, p, st, _ in setor.supervisores()} == {
+            "Lia Supervisora": ("Setor Leste",),
+            "Paula Supervisora": ("Setor Oeste",),
+            "Rui Supervisor": ("Setor Oeste",),
+        }
+
+    def test_supervisor_sem_celula_na_planilha(self, setor):
+        nova = Pessoa("Ivo Supervisor", "+5521900002004")
+        setor.adicionar_supervisor_do_setor("Setor Leste", nova)
+        assert setor.pode_decidir(nova.telefone, "C03")
+
+    def test_celula_sem_setor_manda_o_convidado_para_o_join(self, banco):
+        banco.salvar_celula(replace(CELULA, setor=None, supervisor=None))
+        convidado_id, _ = banco.salvar_convidado(CONVIDADA)
+        banco.direcionar(convidado_id, "C01")
+        assert banco.fila_do_join() == [(convidado_id, "o setor da célula C01 não tem supervisor")]
 
 
 class TestAcompanhamento:
@@ -226,7 +296,7 @@ class TestDirecionamentos:
         relogio.agora += timedelta(hours=2)
         banco.mudar_situacao(d, Situacao.APROVADO, por=SUPERVISORA)
         banco.mudar_situacao(d, Situacao.LIDER_AVISADO)
-        banco.mudar_situacao(d, Situacao.CONTATO_FEITO, por=AUXILIAR, observacao="ligou na quarta")
+        banco.mudar_situacao(d, Situacao.CONTATO_FEITO, por=LIDER, observacao="ligou na quarta")
         final = banco.direcionamento(d)
         assert final.situacao is Situacao.CONTATO_FEITO
         assert final.atualizado_em == relogio.agora
@@ -265,17 +335,13 @@ class TestTelaDoLider:
         convidado_id, _ = banco.salvar_convidado(CONVIDADA, LOCAL)
         return banco, convidado_id
 
-    def test_lider_e_auxiliar_aparecem_com_a_celula(self, preparado):
+    def test_lider_aparece_com_a_celula(self, preparado):
         banco, _ = preparado
-        nomes = {p.nome: celulas for _, p, celulas in banco.lideres()}
-        assert nomes == {"Marcos Líder": ("C01",), "Rui Auxiliar": ("C01",)}
+        assert {p.nome: celulas for _, p, celulas in banco.lideres()} == {"Marcos Líder": ("C01",)}
 
-    def test_celulas_da_pessoa_dizem_quem_e_o_lider(self, preparado):
+    def test_celulas_da_pessoa_sao_as_que_ela_lidera(self, preparado):
         banco, _ = preparado
-        [(celula, e_lider)] = banco.celulas_da_pessoa(LIDER.telefone)
-        assert celula.codigo == "C01" and e_lider
-        [(_, e_lider)] = banco.celulas_da_pessoa(AUXILIAR.telefone)
-        assert not e_lider
+        assert [c.codigo for c in banco.celulas_da_pessoa(LIDER.telefone)] == ["C01"]
         assert banco.celulas_da_pessoa(SUPERVISORA.telefone) == []
 
     def test_convidados_da_celula_so_os_aceitos(self, preparado):

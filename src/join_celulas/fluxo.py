@@ -7,11 +7,11 @@ líder e do Join usam as mesmas regras.
 O caminho:
 
 1. `encaminhar` manda o convidado para a primeira sugestão ainda não
-   tentada. Ela cai na fila dos supervisores da rede daquela célula.
+   tentada. Ela cai na fila dos supervisores do setor daquela célula.
 2. O supervisor `aprova` (um clique), `troca` por outra célula que passe
    nos filtros, ou `recusa` com um motivo.
 3. Na recusa, o convidado segue para a próxima sugestão, que pode ser de
-   outra rede. Sem próxima, vai para a fila do Join.
+   outro setor. Sem próxima, vai para a fila do Join.
 """
 
 from __future__ import annotations
@@ -91,7 +91,7 @@ def _conferir(banco: Banco, direcionamento_id: int, supervisor: Pessoa) -> tuple
     if direcionamento is None:
         raise KeyError(direcionamento_id)
     if not banco.pode_decidir(supervisor.telefone, direcionamento.celula):
-        raise SemPermissao(f"{supervisor.nome} não supervisiona a célula {direcionamento.celula} nem a rede dela")
+        raise SemPermissao(f"{supervisor.nome} não supervisiona o setor da célula {direcionamento.celula}")
     return direcionamento, banco.celula(direcionamento.celula)
 
 
@@ -145,9 +145,9 @@ def trocar(
 ) -> Encaminhamento:
     """O supervisor escolhe outra célula para o convidado.
 
-    Se ele também pode decidir pela escolhida (mesma rede), ela já sai
+    Se ele também pode decidir pela escolhida (mesmo setor), ela já sai
     aprovada: não faz sentido ele aprovar a própria escolha. Senão, vai
-    para os supervisores da rede dela.
+    para os supervisores do setor dela.
     """
     direcionamento, _ = _conferir(banco, direcionamento_id, supervisor)
     texto = _motivo(motivo)
@@ -172,9 +172,8 @@ def informar_acompanhamento(
 ) -> Acompanhamento:
     """O acompanhamento do mês corrente, informado pelo líder da célula.
 
-    Só o líder informa: o auxiliar vê os convidados, mas o retrato da
-    célula é responsabilidade de quem a lidera. Informar de novo no mesmo
-    mês corrige o anterior.
+    Só o líder informa: o retrato da célula é responsabilidade de quem a
+    lidera. Informar de novo no mesmo mês corrige o anterior.
     """
     celula = banco.celula(codigo)
     if celula is None:
@@ -261,9 +260,9 @@ def carregar(
 def direcionar_pelo_join(banco: Banco, convidado_id: int, codigo: str) -> Encaminhamento:
     """Uma pessoa do Join escolhe a célula de quem está na fila manual.
 
-    O convidado vai para os supervisores da rede da célula, como qualquer
+    O convidado vai para os supervisores do setor da célula, como qualquer
     outro: o Join escolhe, quem conhece a célula aprova. Se ele esperava
-    numa célula cuja rede não tem supervisor, aquele envio se encerra.
+    numa célula cujo setor não tem supervisor, aquele envio se encerra.
     """
     if convidado_id not in {cid for cid, _ in banco.fila_do_join()}:
         raise CelulaNaoPermitida("este convidado não está na fila do Join")

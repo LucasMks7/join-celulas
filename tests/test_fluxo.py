@@ -53,7 +53,11 @@ def celula(codigo: str, supervisor: Pessoa | None, **trocas) -> Celula:
         lider=Pessoa(f"Líder {codigo}", f"+55219000010{codigo[-1]}0"),
         supervisor=supervisor,
         rede="Rede Azul",
+        setor="Rede Azul",
     )
+    # Como na planilha sem a coluna setor: a rede inteira é um setor só.
+    if "rede" in trocas and "setor" not in trocas:
+        trocas["setor"] = trocas["rede"]
     return replace(base, **trocas)
 
 
@@ -70,8 +74,8 @@ CONVIDADA = Convidado(
     cadastrado_em=datetime(2026, 12, 7, 11, 52),
 )
 
-# Rede Azul (Paula): A1 1 km, A2 3 km, ADULTOS (não serve: público diferente).
-# Rede Laranja (Roberto): B1 2 km. SEM: sem rede e sem supervisor, 4 km.
+# Setor Rede Azul (Paula): A1 1 km, A2 3 km, ADULTOS (não serve: público diferente).
+# Setor Rede Laranja (Roberto): B1 2 km. SEM: sem setor e sem supervisor, 4 km.
 CELULAS = [
     (celula("A1", PAULA), 1),
     (celula("B1", ROBERTO, rede="Rede Laranja"), 2),
@@ -117,16 +121,16 @@ class TestAprovar:
         assert banco.direcionamento(d).situacao is Situacao.APROVADO
         assert banco.fila_do_supervisor(PAULA.telefone) == []
 
-    def test_qualquer_supervisor_da_rede(self, banco):
-        # A Rede Azul ganha um segundo supervisor, sem célula anotada com ele.
+    def test_qualquer_supervisor_do_setor(self, banco):
+        # O setor ganha um segundo supervisor, sem célula anotada com ele.
         _, d = preparar(banco)
-        banco.adicionar_supervisor_da_rede("Rede Azul", ROBERTO)
+        banco.adicionar_supervisor_do_setor("Rede Azul", ROBERTO)
         assert [x.id for x in banco.fila_do_supervisor(ROBERTO.telefone)] == [d]
         aprovar(banco, d, ROBERTO)
         assert banco.direcionamento(d).situacao is Situacao.APROVADO
         assert banco.fila_do_supervisor(PAULA.telefone) == []
 
-    def test_celula_sem_supervisor_anotado_vai_para_a_rede(self, banco):
+    def test_celula_sem_supervisor_anotado_vai_para_o_setor(self, banco):
         sem_anotacao = celula("A9", None)
         convidado_id, d = preparar(banco, [(celula("A1", PAULA, vagas=0), 1), (sem_anotacao, 2)])
         assert banco.direcionamento(d).celula == "A9"
@@ -194,7 +198,7 @@ class TestTrocar:
 class TestFilaDoJoin:
     def test_celula_sem_supervisor(self, banco):
         convidado_id, _ = preparar(banco, [(celula("SEM", None), 1)])
-        assert banco.fila_do_join() == [(convidado_id, "nem a célula SEM nem a rede dela têm supervisor")]
+        assert banco.fila_do_join() == [(convidado_id, "o setor da célula SEM não tem supervisor")]
 
     def test_sem_nenhuma_sugestao(self, banco):
         convidado_id, d = preparar(banco, [(celula("ADULTOS", PAULA, publicos=frozenset({Publico.ADULTO_SOLTEIRO})), 1)])
@@ -220,13 +224,14 @@ class TestCarregar:
         assert carga.para_supervisores + carga.para_o_join == 10
         nomes = [p.nome for _, p, _, _ in banco.supervisores()]
         assert nomes == ["Paula Supervisora", "Roberto Supervisor"]
-        # Na Rede Laranja os dois supervisores veem o mesmo convidado: conta uma vez.
+        # No setor Rede Laranja os dois supervisores veem o mesmo convidado: conta uma vez.
         aguardando = {d.id for _, p, _, _ in banco.supervisores() for d in banco.fila_do_supervisor(p.telefone)}
-        sem_supervisor = sum("têm supervisor" in motivo for _, motivo in banco.fila_do_join())
+        sem_supervisor = sum("não tem supervisor" in motivo for _, motivo in banco.fila_do_join())
         assert len(aguardando) + sem_supervisor == carga.para_supervisores
-        redes = {p.nome: r for _, p, r, _ in banco.supervisores()}
-        assert redes["Paula Supervisora"] == ("Rede Azul", "Rede Laranja")
-        assert redes["Roberto Supervisor"] == ("Rede Branca", "Rede Laranja")
+        # A planilha de exemplo não tem a coluna setor: cada rede é um setor.
+        setores = {p.nome: st for _, p, st, _ in banco.supervisores()}
+        assert setores["Paula Supervisora"] == ("Rede Azul", "Rede Laranja")
+        assert setores["Roberto Supervisor"] == ("Rede Branca", "Rede Laranja")
 
     def test_carregar_de_novo_nao_duplica(self, banco):
         args = (
@@ -334,11 +339,10 @@ class TestVagasEntrePlanilhas:
 
 class TestSupervisorQueLidera:
     def test_mesma_pessoa_nos_dois_papeis(self, banco):
-        # Paula supervisiona a rede e lidera a A1.
+        # Paula supervisiona o setor e lidera a A1.
         banco.salvar_celula(celula("A1", PAULA, lider=PAULA), local(1))
         convidado_id, d = preparar(banco, [(celula("A1", PAULA, lider=PAULA), 1)])
         assert [x.id for x in banco.fila_do_supervisor(PAULA.telefone)] == [d]
         aprovar(banco, d, PAULA)
-        [(c, e_lider)] = banco.celulas_da_pessoa(PAULA.telefone)
-        assert (c.codigo, e_lider) == ("A1", True)
+        assert [c.codigo for c in banco.celulas_da_pessoa(PAULA.telefone)] == ["A1"]
         assert [x.id for x in banco.convidados_da_celula("A1")] == [d]

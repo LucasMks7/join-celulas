@@ -6,11 +6,11 @@ Direciona os convidados de uma igreja para a célula certa, em minutos.
 
 Depois do culto, a equipe de integração recebe os visitantes e anota os dados de cada um. Hoje, alguém lê esses cadastros e escolhe à mão a célula de cada pessoa. Este programa sugere as células mais adequadas, explica o motivo, deixa a equipe aprovar com um clique e avisa o líder com a mensagem pronta.
 
-> **Em construção.** Já funcionam a sugestão das células, com o motivo, a tela do supervisor (o convidado cai na fila dos supervisores da rede da melhor célula, e qualquer um deles aprova, troca ou recusa) a do líder (o acompanhamento do mês e os convidados aprovados, com o telefone) e a do Join (enviar a planilha exportada do formulário e cuidar da fila manual). Próxima: os supervisores cadastram e encerram células e trocam a liderança.
+> **Em construção.** Já funcionam a sugestão das células, com o motivo, a tela do supervisor (o convidado cai na fila dos supervisores do setor da melhor célula, e qualquer um deles aprova, troca ou recusa), a do líder (o acompanhamento do mês e os convidados aprovados, com o telefone) a do Join (enviar a planilha exportada do formulário e cuidar da fila manual) e a visão geral, para mostrar o sistema à liderança. Próxima: login, cada um vendo só o seu.
 
 ### Banco de dados
 
-`join_celulas.banco.Banco` guarda, em SQLite com SQL escrito à mão, a hierarquia (redes → supervisores → células → líder e auxiliares), o acompanhamento mensal, os convidados, as sugestões e os direcionamentos. As mudanças de esquema são migrações numeradas; cada uma roda numa transação e é desfeita inteira se falhar. Um direcionamento só anda pelos caminhos permitidos (aguardando supervisor → aprovado → líder avisado → contato feito ou sem contato; ou recusado), e o mesmo telefone em 30 dias conta como a mesma visita. O plano completo está em [PLANO.md](PLANO.md).
+`join_celulas.banco.Banco` guarda, em SQLite com SQL escrito à mão, a hierarquia (rede → setor → célula → líder, com os supervisores de cada setor), o acompanhamento mensal, os convidados, as sugestões e os direcionamentos. As mudanças de esquema são migrações numeradas; cada uma roda numa transação e é desfeita inteira se falhar. Um direcionamento só anda pelos caminhos permitidos (aguardando supervisor → aprovado → líder avisado → contato feito ou sem contato; ou recusado), e o mesmo telefone em 30 dias conta como a mesma visita. O plano completo está em [PLANO.md](PLANO.md).
 
 ## Como a sugestão vai funcionar
 
@@ -29,30 +29,34 @@ join-celulas carregar exemplos/convidados.csv exemplos/celulas.csv --acompanhame
 join-celulas servir --banco demo.db
 ```
 
-`carregar` importa as células e os convidados, sugere e põe cada convidado novo na fila da rede da melhor célula. **Qualquer supervisor da rede decide**; quem aparece como supervisor de uma célula na planilha passa a supervisionar a rede dela. Rodar de novo não duplica ninguém. `servir` abre a tela em `http://127.0.0.1:8000`, pensada para o celular. Para cada convidado, o supervisor:
+`carregar` importa as células e os convidados, sugere e põe cada convidado novo na fila do setor da melhor célula. **Qualquer supervisor do setor decide**; quem aparece como supervisor numa linha da planilha passa a supervisionar o setor daquela célula (coluna `setor`; sem ela, a rede inteira conta como um setor). Rodar de novo não duplica ninguém. `servir` abre a tela em `http://127.0.0.1:8000`, pensada para o celular. Para cada convidado, o supervisor:
 
 - **aprova** com um clique;
-- **escolhe outra célula**, entre as que passam nos filtros e ainda não foram tentadas. Se ela for da mesma rede, já sai aprovada; senão, vai para os supervisores da rede dela;
-- **recusa**, com motivo obrigatório. O convidado segue sozinho para a próxima sugestão, que pode ser de outra rede. Sem próxima, vai para a fila do Join.
+- **escolhe outra célula**, entre as que passam nos filtros e ainda não foram tentadas. Se ela for do mesmo setor, já sai aprovada; senão, vai para os supervisores do setor dela;
+- **recusa**, com motivo obrigatório. O convidado segue sozinho para a próxima sugestão, que pode ser de outro setor. Sem próxima, vai para a fila do Join.
 
-Quem recebe o convidado vê o histórico ("C03 recusada: célula em pausa até janeiro"). A fila do Join também recebe quem não tem célula compatível e quem foi para uma célula cuja rede não tem supervisor. O supervisor não vê o telefone do convidado: não precisa dele para decidir, e quem liga é o líder.
+Quem recebe o convidado vê o histórico ("C03 recusada: célula em pausa até janeiro"). A fila do Join também recebe quem não tem célula compatível e quem foi para uma célula cujo setor não tem supervisor. O supervisor não vê o telefone do convidado: não precisa dele para decidir, e quem liga é o líder.
 
 ### Tela do líder
 
-Na mesma página inicial, cada líder e auxiliar abre a tela das suas células:
+Na mesma página inicial, cada líder abre a tela das suas células:
 
-- **acompanhamento do mês:** o líder informa os membros ativos e de quem a célula mais precisa (homens, mulheres ou tanto faz). Informar de novo no mesmo mês corrige; o selo mostra se o mês está pendente. Só o líder informa: o auxiliar vê o último número;
-- **seus convidados:** os aprovados para a célula nos últimos 30 dias, com o telefone para ligar. Só o líder e os auxiliares daquela célula veem o telefone; o que ainda espera o supervisor não aparece.
+- **acompanhamento do mês:** o líder informa os membros ativos e de quem a célula mais precisa (homens, mulheres ou tanto faz). Informar de novo no mesmo mês corrige; o selo mostra se o mês está pendente;
+- **seus convidados:** os aprovados para a célula nos últimos 30 dias, com o telefone para ligar. Só o líder daquela célula vê o telefone; o que ainda espera o supervisor não aparece.
 
 ### Tela do Join
 
-O formulário que a igreja já usa continua sendo a porta de entrada: o Join exporta as respostas e envia o arquivo .csv como veio, com os cabeçalhos do formulário, `;` ou `,` e os acentos do Excel. Cada convidado novo recebe as sugestões e vai para os supervisores da rede da melhor célula. A tela mostra quantos entraram e as linhas ignoradas, com o motivo. Enviar a mesma planilha de novo não duplica ninguém: o mesmo telefone em 30 dias é a mesma visita.
+O formulário que a igreja já usa continua sendo a porta de entrada: o Join exporta as respostas e envia o arquivo .csv como veio, com os cabeçalhos do formulário, `;` ou `,` e os acentos do Excel. Cada convidado novo recebe as sugestões e vai para os supervisores do setor da melhor célula. A tela mostra quantos entraram e as linhas ignoradas, com o motivo. Enviar a mesma planilha de novo não duplica ninguém: o mesmo telefone em 30 dias é a mesma visita.
 
-Na **fila manual** ficam quem não teve célula adequada, quem teve todas as sugestões recusadas e quem caiu numa rede sem supervisor. O Join escolhe a célula entre as que passam nos filtros (inclusive as longe demais para a sugestão automática), e o convidado vai para os supervisores daquela rede aprovarem.
+Na **fila manual** ficam quem não teve célula adequada, quem teve todas as sugestões recusadas e quem caiu num setor sem supervisor. O Join escolhe a célula entre as que passam nos filtros (inclusive as longe demais para a sugestão automática), e o convidado vai para os supervisores daquele setor aprovarem.
+
+### Visão geral
+
+`/visao` é a página para entender o sistema e mostrá-lo numa reunião: o caminho do convidado em cinco passos, os números do momento, cada setor com os supervisores e as células (vagas que sobram no mês, quantos aguardam e quantos foram aprovados) e cada convidado com onde está agora, por que aquela célula foi sugerida e as recusas no caminho. Não mostra telefones.
 
 ### Minimundo
 
-[exemplos/minimundo](exemplos/minimundo/README.md) é uma rede pequena e fictícia, no formato de uma real, para ver o sistema funcionando: dois supervisores, seis células de jovens com poucas vagas e uma noite de formulários com os defeitos de verdade (envio repetido, telefone sem o 9, célula que lota). Um teste confere que a tabela do README dele continua verdadeira.
+[exemplos/minimundo](exemplos/minimundo/README.md) é um setor pequeno e fictício, no formato de um real, para ver o sistema funcionando: dois supervisores, seis células de jovens com poucas vagas e uma noite de formulários com os defeitos de verdade (envio repetido, telefone sem o 9, célula que lota). Um teste confere que a tabela do README dele continua verdadeira.
 
 O desenho das telas (supervisor, líder e um rascunho da do Join) foi feito antes no Figma, com dados fictícios e os mesmos componentes de botão e selo usados no CSS.
 

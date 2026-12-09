@@ -38,6 +38,8 @@ def linha(**trocas):
         "supervisor_nome": "Paula Supervisora",
         "supervisor_telefone": "(21) 90000-2001",
         "supervisor_email": "Paula@Exemplo.com",
+        "rede": "Rede Azul",
+        "setor": "Setor Oeste",
     }
     campos.update(trocas)
     return campos
@@ -127,6 +129,19 @@ class TestCelulaDaPlanilha:
         with pytest.raises(DadosInvalidos) as erro:
             celula_da_planilha(linha(supervisor_telefone=""))
         assert "supervisor_telefone" in erro.value.problemas
+
+    def test_setor_e_rede(self):
+        celula = celula_da_planilha(linha())
+        assert (celula.rede, celula.setor) == ("Rede Azul", "Setor Oeste")
+
+    def test_planilha_sem_setor_usa_a_rede_como_setor(self):
+        # Planilhas anteriores à sessão 72: o supervisor cuidava da rede inteira.
+        assert celula_da_planilha(linha(setor="")).setor == "Rede Azul"
+
+    def test_supervisor_precisa_de_setor(self):
+        with pytest.raises(DadosInvalidos) as erro:
+            celula_da_planilha(linha(rede="", setor=""))
+        assert "setor" in erro.value.problemas
 
     def test_junta_os_problemas(self):
         with pytest.raises(DadosInvalidos) as erro:

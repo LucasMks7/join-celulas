@@ -82,7 +82,7 @@ COLUNAS_DA_CELULA: dict[str, tuple[str, ...]] = {
         "codigo", "nome", "campus", "dia", "horario", "endereco", "bairro",
         "cidade", "cep", "publicos", "so_para", "vagas", "ativa",
         "lider_nome", "lider_telefone", "lider_email",
-        "supervisor_nome", "supervisor_telefone", "supervisor_email", "rede",
+        "supervisor_nome", "supervisor_telefone", "supervisor_email", "rede", "setor",
     )
 }
 OBRIGATORIAS_DA_CELULA = ("codigo", "dia", "publicos", "lider_nome", "lider_telefone")
