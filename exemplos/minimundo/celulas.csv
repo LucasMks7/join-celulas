@@ -1,0 +1,10 @@
+codigo,nome,campus,dia,horario,endereco,bairro,cidade,cep,publicos,so_para,vagas,ativa,lider_nome,lider_telefone,lider_email,supervisor_nome,supervisor_telefone,supervisor_email,rede
+B1,Âncora,Sede,terça,20:00,"Rua Fictícia da Âncora, 10",Freguesia (Jacarepaguá),Rio de Janeiro,,jovem_solteiro,,12,sim,Rafael Líder,(21) 90000-3101,,Hélio Supervisor,(21) 90000-3001,,Rede Branca
+B2,Farol,Sede,quarta,20:00,"Rua Fictícia do Farol, 20",Pechincha,Rio de Janeiro,,jovem_solteiro; jovem_casado,,10,sim,Tânia Líder,(21) 90000-3102,,Hélio Supervisor,(21) 90000-3001,,Rede Branca
+B3,Ponte,Sede,quinta,19:30,"Rua Fictícia da Ponte, 30",Taquara,Rio de Janeiro,,jovem_solteiro,,8,sim,Gustavo Líder,(21) 90000-3103,,Hélio Supervisor,(21) 90000-3001,,Rede Branca
+B4,Raiz,Sede,sexta,20:00,"Rua Fictícia da Raiz, 40",Taquara,Rio de Janeiro,,jovem_solteiro; adolescente,,10,sim,Caio Líder,(21) 90000-3104,,Cecília Supervisora,(21) 90000-3002,,Rede Branca
+B5,Semente,Sede,segunda,20:00,"Rua Fictícia da Semente, 50",Freguesia (Jacarepaguá),Rio de Janeiro,,jovem_solteiro,feminino,8,sim,Beatriz Líder,(21) 90000-3105,,Cecília Supervisora,(21) 90000-3002,,Rede Branca
+B6,Trilha,Sede,quarta,19:30,"Rua Fictícia da Trilha, 60",Anil,Rio de Janeiro,,jovem_solteiro; jovem_casado,,12,sim,Nelson Líder,(21) 90000-3106,,Cecília Supervisora,(21) 90000-3002,,Rede Branca
+V1,Oliveira,Sede,terça,20:00,"Rua Fictícia da Oliveira, 70",Tanque,Rio de Janeiro,,adulto_casado; jovem_casado,,10,sim,Otávio Supervisor,(21) 90000-3003,,Otávio Supervisor,(21) 90000-3003,,Rede Verde
+V2,Videira,Sede,quinta,20:00,"Rua Fictícia da Videira, 80",Praça Seca,Rio de Janeiro,,adulto_com_filhos; adulto_casado,,8,sim,Vânia Líder,(21) 90000-3107,,Joana Supervisora,(21) 90000-3004,,Rede Verde
+V3,Figueira,Sede,segunda,19:30,"Rua Fictícia da Figueira, 90",Curicica,Rio de Janeiro,,adulto_solteiro; melhor_idade,,10,sim,Fábio Líder,(21) 90000-3108,,Joana Supervisora,(21) 90000-3004,,Rede Verde

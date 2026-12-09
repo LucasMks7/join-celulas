@@ -6,7 +6,7 @@ Direciona os convidados de uma igreja para a célula certa, em minutos.
 
 Depois do culto, a equipe de integração recebe os visitantes e anota os dados de cada um. Hoje, alguém lê esses cadastros e escolhe à mão a célula de cada pessoa. Este programa sugere as células mais adequadas, explica o motivo, deixa a equipe aprovar com um clique e avisa o líder com a mensagem pronta.
 
-> **Em construção.** Já funcionam a sugestão das células, com o motivo, a tela do supervisor (o convidado cai na fila dos supervisores da rede da melhor célula, e qualquer um deles aprova, troca ou recusa) e a do líder (o acompanhamento do mês e os convidados aprovados, com o telefone). Próxima: a tela do Join.
+> **Em construção.** Já funcionam a sugestão das células, com o motivo, a tela do supervisor (o convidado cai na fila dos supervisores da rede da melhor célula, e qualquer um deles aprova, troca ou recusa) a do líder (o acompanhamento do mês e os convidados aprovados, com o telefone) e a do Join (enviar a planilha exportada do formulário e cuidar da fila manual). Próxima: os supervisores cadastram e encerram células e trocam a liderança.
 
 ### Banco de dados
 
@@ -43,6 +43,16 @@ Na mesma página inicial, cada líder e auxiliar abre a tela das suas células:
 
 - **acompanhamento do mês:** o líder informa os membros ativos e de quem a célula mais precisa (homens, mulheres ou tanto faz). Informar de novo no mesmo mês corrige; o selo mostra se o mês está pendente. Só o líder informa: o auxiliar vê o último número;
 - **seus convidados:** os aprovados para a célula nos últimos 30 dias, com o telefone para ligar. Só o líder e os auxiliares daquela célula veem o telefone; o que ainda espera o supervisor não aparece.
+
+### Tela do Join
+
+O formulário que a igreja já usa continua sendo a porta de entrada: o Join exporta as respostas e envia o arquivo .csv como veio, com os cabeçalhos do formulário, `;` ou `,` e os acentos do Excel. Cada convidado novo recebe as sugestões e vai para os supervisores da rede da melhor célula. A tela mostra quantos entraram e as linhas ignoradas, com o motivo. Enviar a mesma planilha de novo não duplica ninguém: o mesmo telefone em 30 dias é a mesma visita.
+
+Na **fila manual** ficam quem não teve célula adequada, quem teve todas as sugestões recusadas e quem caiu numa rede sem supervisor. O Join escolhe a célula entre as que passam nos filtros (inclusive as longe demais para a sugestão automática), e o convidado vai para os supervisores daquela rede aprovarem.
+
+### Minimundo
+
+[exemplos/minimundo](exemplos/minimundo/README.md) é uma igreja pequena e fictícia para estudar e comparar regras: duas redes, quatro supervisores (um deles também líder), nove células na mesma região e nove convidados, cada um mostrando uma regra. Um teste confere que a tabela do README dele continua verdadeira.
 
 O desenho das telas (supervisor, líder e um rascunho da do Join) foi feito antes no Figma, com dados fictícios e os mesmos componentes de botão e selo usados no CSS.
 

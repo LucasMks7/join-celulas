@@ -1,4 +1,4 @@
-"""As telas, servidas pelo FastAPI: a do supervisor e a do líder.
+"""As telas, servidas pelo FastAPI: a do supervisor, a do líder e a do Join.
 
 A página é montada no servidor, com formulários HTML comuns: aprovar é
 um formulário com um botão. Funciona sem JavaScript, em qualquer
@@ -8,24 +8,26 @@ Cada pedido abre a própria conexão com o banco: o SQLite não divide uma
 conexão entre linhas de execução, e abrir um arquivo local custa pouco.
 
 Ainda sem login: quem usa escolhe o próprio nome na página inicial. O
-acesso por papel (Join, supervisor, líder, auxiliar) é a sessão 75; até
+acesso por papel (Join, supervisor, líder, auxiliar) é a sessão 76; até
 lá, isto só roda no próprio computador, com dados fictícios.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import fluxo
 from .banco import Banco, Direcionamento, Situacao
 from .modelo import Acompanhamento, Celula, Convidado, Dia, Sexo
+from .planilha import ErroDeLinha, decodificar, ler_convidados_de_texto
+from .simulacao import Localiza
 
 _ESTILO = """
 :root { color-scheme: light; --tinta: #1d2433; --suave: #5b6478; --linha: #e3e6ee; --fundo: #f6f7fb;
@@ -56,7 +58,7 @@ button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; paddin
 details { margin-top: 10px; border-top: 1px solid var(--linha); padding-top: 10px; }
 summary { cursor: pointer; color: var(--azul); font-weight: 600; padding: 4px 0; }
 label { display: block; font-size: 14px; margin: 10px 0 4px; }
-select, textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--linha); border-radius: 8px; }
+select, textarea, input[type=file] { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--linha); border-radius: 8px; }
 textarea { min-height: 64px; }
 .opcao { font-size: 13px; color: var(--suave); }
 .vazio { text-align: center; color: var(--suave); padding: 40px 0; }
@@ -128,6 +130,9 @@ _RECADOS = {
     "acompanhamento": ("ok", "Acompanhamento da {celula} salvo. Ele já pesa nas próximas sugestões."),
     "membros": ("erro", f"Informe quantos membros ativos a célula tem, de 0 a {fluxo.MAXIMO_DE_MEMBROS}."),
     "so_o_lider": ("erro", "Só o líder da célula informa o acompanhamento."),
+    "enviado": ("ok", "Enviado para os supervisores da rede da {celula}."),
+    "fora_da_fila": ("erro", "Esse convidado já saiu da fila do Join."),
+    "sem_arquivo": ("erro", "Escolha a planilha exportada do formulário (arquivo .csv)."),
 }
 
 _MESES = (
@@ -166,7 +171,17 @@ async def _formulario(request: Request) -> dict[str, str]:
     return {chave: valores[0] for chave, valores in parse_qs(corpo).items()}
 
 
-def criar_app(caminho_do_banco: str | Path | None = None, agora=datetime.now) -> FastAPI:
+def _localizador_da_internet() -> Localiza:
+    from .localizacao import Localizador
+
+    return Localizador()
+
+
+def criar_app(
+    caminho_do_banco: str | Path | None = None,
+    agora=datetime.now,
+    novo_localizador: Callable[[], Localiza] = _localizador_da_internet,
+) -> FastAPI:
     app = FastAPI(title="join-celulas", docs_url=None, redoc_url=None, openapi_url=None)
 
     def abrir() -> Banco:
@@ -193,12 +208,15 @@ def criar_app(caminho_do_banco: str | Path | None = None, agora=datetime.now) ->
         return _pagina("Início", f"""
 <h1>join-celulas</h1>
 <p class="sub">Quem está usando?</p>
-<p class="aviso-dev">Versão de teste, com dados fictícios e ainda sem login: o acesso por papel chega na sessão 75.</p>
+<p class="aviso-dev">Versão de teste, com dados fictícios e ainda sem login: o acesso por papel chega na sessão 76.</p>
 <h2 class="secao">Supervisores</h2>
 <ul class="pessoas">{itens or '<li class="vazio">Nenhum supervisor cadastrado. Rode <code>join-celulas carregar</code>.</li>'}</ul>
 <h2 class="secao">Líderes e auxiliares</h2>
 <ul class="pessoas">{de_lideres or '<li class="vazio">Nenhuma célula cadastrada.</li>'}</ul>
-<p class="sub">Fila do Join: {no_join} convidado{'s' if no_join != 1 else ''} esperando uma pessoa da equipe.</p>""")
+<h2 class="secao">Join</h2>
+<ul class="pessoas"><li><a href="/join"><span><b>Equipe de integração</b><br>
+<span class="opcao">enviar a planilha do formulário e cuidar da fila manual</span></span>
+<span class="contagem">{no_join} na fila</span></a></li></ul>""")
 
     @app.get("/supervisor/{pessoa_id}", response_class=HTMLResponse)
     def fila(pessoa_id: int, request: Request):
@@ -321,7 +339,121 @@ def criar_app(caminho_do_banco: str | Path | None = None, agora=datetime.now) ->
                 return voltar("membros")
         return voltar("acompanhamento")
 
+    @app.get("/join", response_class=HTMLResponse)
+    def join(request: Request):
+        with abrir() as banco:
+            return _pagina("Join", _tela_do_join(banco, _recado(dict(request.query_params)), agora()))
+
+    @app.post("/join/importar", response_class=HTMLResponse)
+    async def importar(planilha: UploadFile | None = File(None)):
+        dados = await planilha.read() if planilha else b""
+        if not dados:
+            return RedirectResponse("/join?recado=sem_arquivo", status_code=303)
+        leitura = ler_convidados_de_texto(decodificar(dados))
+        localizador = novo_localizador()
+        try:
+            with abrir() as banco:
+                carga = fluxo.receber_convidados(banco, leitura.itens, localizador)
+                resumo = _resumo_da_importacao(carga, leitura.erros)
+                # A página vem na resposta, sem redirecionar, para mostrar as
+                # linhas ignoradas. Enviar de novo não duplica: o mesmo
+                # telefone em 30 dias é a mesma visita.
+                return _pagina("Join", _tela_do_join(banco, resumo, agora()))
+        finally:
+            fechar = getattr(localizador, "fechar", None)
+            if fechar:
+                fechar()
+
+    @app.post("/join/convidados/{convidado_id}/direcionar")
+    async def direcionar(convidado_id: int, request: Request):
+        dados = await _formulario(request)
+        codigo = dados.get("celula", "")
+        with abrir() as banco:
+            if banco.convidado(convidado_id) is None:
+                raise HTTPException(404)
+            try:
+                fluxo.direcionar_pelo_join(banco, convidado_id, codigo)
+            except fluxo.CelulaNaoPermitida:
+                na_fila = convidado_id in {cid for cid, _ in banco.fila_do_join()}
+                return RedirectResponse(
+                    f"/join?recado={'nao_permitida' if na_fila else 'fora_da_fila'}", status_code=303
+                )
+        return RedirectResponse(f"/join?{urlencode({'recado': 'enviado', 'celula': codigo})}", status_code=303)
+
     return app
+
+
+def _resumo_da_importacao(carga: fluxo.Carga, erros: list[ErroDeLinha]) -> str:
+    partes = [
+        f"{carga.convidados_novos} convidado{'s' if carga.convidados_novos != 1 else ''} novo"
+        f"{'s' if carga.convidados_novos != 1 else ''}",
+        f"{carga.para_supervisores} para os supervisores",
+        f"{carga.para_o_join} para a fila manual",
+    ]
+    if carga.repetidos:
+        partes.append(f"{carga.repetidos} já estava{'m' if carga.repetidos != 1 else ''} no sistema")
+    linhas = "".join(
+        f"<li>Linha {e.linha}: {escape('; '.join(f'{campo}: {problema}' for campo, problema in e.problemas.items()))}</li>"
+        for e in erros
+    )
+    ignoradas = (
+        f'<p class="recado erro">{len(erros)} linha{"s" if len(erros) != 1 else ""} ignorada'
+        f'{"s" if len(erros) != 1 else ""}: corrija no formulário ou na planilha e envie de novo.</p>'
+        f'<ul class="historico">{linhas}</ul>'
+        if erros else ""
+    )
+    return f'<p class="recado ok" role="status">Planilha recebida: {" · ".join(partes)}.</p>{ignoradas}'
+
+
+def _tela_do_join(banco: Banco, recado: str, agora: datetime) -> str:
+    fila = banco.fila_do_join()
+    cartoes = "".join(_cartao_do_join(banco, cid, motivo, agora) for cid, motivo in fila)
+    return f"""<a href="/">← trocar de pessoa</a>
+<h1>Join</h1>
+<p class="sub">Equipe de integração · {len(fila)} convidado{'s' if len(fila) != 1 else ''} na fila manual</p>
+{recado}
+<article class="cartao"><h2>Enviar a planilha do formulário</h2>
+<p class="dados">Exporte as respostas do formulário "Quero uma célula" e envie o arquivo .csv como veio.
+Cada convidado novo recebe as sugestões e vai para os supervisores da rede da melhor célula.</p>
+<form method="post" action="/join/importar" enctype="multipart/form-data">
+<label for="planilha">Planilha (.csv)</label>
+<input type="file" id="planilha" name="planilha" accept=".csv,text/csv" required>
+<p class="salvar"><button class="aprovar">Enviar planilha</button></p></form></article>
+<h2 class="secao">Fila manual</h2>
+<p class="sub">Quem não teve célula adequada, teve todas as sugestões recusadas ou caiu numa rede sem supervisor.</p>
+{cartoes or '<p class="vazio">Ninguém na fila manual.</p>'}"""
+
+
+def _cartao_do_join(banco: Banco, convidado_id: int, motivo: str, agora: datetime) -> str:
+    convidado, _ = banco.convidado(convidado_id)
+    sexo = "mulher" if convidado.sexo is Sexo.FEMININO else "homem"
+    historico = "".join(
+        f"<li>{escape(x.celula)} {_SITUACAO_NO_HISTORICO.get(x.situacao, x.situacao.value)}"
+        f"{': ' + escape(x.observacao) if x.observacao else ''}</li>"
+        for x in banco.direcionamentos_do_convidado(convidado_id)
+    )
+    opcoes = fluxo.opcoes(banco, convidado_id, quantidade=6)
+    escolhas = "".join(
+        f'<option value="{escape(s.celula.codigo)}">{escape(s.celula.codigo)} · {escape(s.celula.nome)}'
+        f' · {escape(s.descricao.split(" · ")[0])} · {escape(s.celula.dia.rotulo)}'
+        f' · {escape(s.celula.rede or "sem rede")}</option>'
+        for s in opcoes
+    )
+    escolher = (
+        f"""<form method="post" action="/join/convidados/{convidado_id}/direcionar">
+<label for="celula-j-{convidado_id}">Escolher a célula</label>
+<select id="celula-j-{convidado_id}" name="celula">{escolhas}</select>
+<p class="salvar"><button class="secundario">Enviar aos supervisores</button></p></form>"""
+        if opcoes else
+        '<p class="dados">Nenhuma célula atende este perfil. Fale com os supervisores sobre abrir uma.</p>'
+    )
+    return f"""<article class="cartao">
+<div class="titulo"><h2>{escape(convidado.nome)}</h2><span class="selo ambar">{escape(motivo)}</span></div>
+<p class="dados">{sexo} · {escape(convidado.publico.rotulo)} · {escape(convidado.bairro)}, {escape(convidado.cidade)}
+ · {escape(_dias(convidado))} · cadastro {_ha_quanto(convidado.cadastrado_em, agora)}</p>
+{f'<ul class="historico">{historico}</ul>' if historico else ''}
+{escolher}
+</article>"""
 
 
 def _convidados_de(banco: Banco, codigos: Iterable[str]) -> list[Direcionamento]:

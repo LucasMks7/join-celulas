@@ -21,7 +21,7 @@ A hierarquia: a igreja tem várias **redes** (Branca, Azul, Laranja...); em cada
 
 ## Como vai funcionar (decidido em 09/12)
 
-1. **O Join cadastra** o convidado (ou importa a planilha).
+1. **O convidado preenche o formulário que a igreja já usa**, e o Join envia a planilha exportada.
 2. **O programa sugere** as melhores células, com o motivo.
 3. **A rede do convidado é a rede da melhor célula.** Não depende de um mapa "região → rede": se as redes forem regionais, cai na rede da região; se elas se misturam no mapa, cai na que tem a melhor célula.
 4. **O supervisor daquela célula aprova** com um clique, escolhe outra célula da lista ou recusa. Na recusa, a próxima sugestão vai para o supervisor dela, que pode ser de outra rede.
@@ -66,6 +66,9 @@ O endereço pode ser de casa, do trabalho ou perto da sede: a pessoa escolhe ond
 - **Supervisão por rede** (decidido em 09/12): qualquer supervisor da rede aprova o convidado de qualquer célula dela. Tabela `supervisores_da_rede` (migração 2); o supervisor anotado numa célula passa a supervisionar a rede.
 - **Interface:** FastAPI com HTML e CSS montados no servidor e formulários comuns, sem framework (sessão 69). Funciona sem JavaScript em qualquer celular; JavaScript só onde fizer falta. As regras ficam em `fluxo.py`, e a tela só as chama.
 - **Desenho das telas no Figma** (pedido em 09/12, feito na sessão 70), modelado a partir das regras já testadas: supervisor, líder e rascunho do Join. O CSS de `web.py` segue os mesmos componentes (botões e selos).
+- **O formulário da igreja continua** (decidido em 09/12, a pedido do Lucas): ele funciona bem e já está no fluxo do culto. O programa lê a exportação dele como vem; o Join não digita convidados.
+- **Supervisores cuidam das células da rede** (regra do Lucas, 09/12): cadastram células novas, encerram as que acabam e cadastram ou trocam o líder e os auxiliares. Encerrar não apaga: a célula sai das sugestões e das listas, e o histórico dos convidados que passaram por ela continua. Um supervisor também pode liderar uma célula; a pessoa é a mesma (o telefone), com os dois papéis.
+- **Minimundo** (09/12): exemplos fictícios com o formato de uma rede real, para estudar e comparar regras.
 - **Só o líder informa o acompanhamento mensal** (sessão 70). O auxiliar vê o número e os convidados da célula, com o telefone, para poder ligar.
 - **Localização (medida na sessão 63, [docs/localizacao.md](docs/localizacao.md)):** CEP na AwesomeAPI (erro mediano de 20 m), depois rua sem número no Nominatim, depois só o bairro (erro mediano de 750 m). A BrasilAPI ficou de fora: devolveu o centro da cidade para 29 de 30 CEPs. Saem só CEP, rua sem número, bairro e cidade, com cache local.
 - **Células só de segunda a sexta.** Não há célula no fim de semana; a planilha recusa sábado e domingo.
@@ -110,7 +113,7 @@ Se nenhuma célula passar nos filtros, o convidado vai para a fila de "direciona
 
 | Risco | O que fazer |
 | --- | --- |
-| A plataforma atual não exportar os dados | O Join cadastra direto no formulário do próprio programa |
+| A plataforma atual não exportar os dados | Um formulário próprio, simples, com os mesmos campos (só se precisar) |
 | A igreja não ter a lista de células com endereço, dia e público | Montar a planilha de células junto com a liderança antes do piloto |
 | Endereço digitado errado ou incompleto | CEP, depois rua sem número, depois bairro; CEP de outra cidade é recusado; sem localização, vai para a fila manual |
 | Dados pessoais vazarem | Nada real no repositório; acesso por papel; só o necessário para cada líder; apagar o que não for mais usado |
@@ -138,7 +141,7 @@ O programa não espera respostas da igreja. Para cada dúvida, há um caminho qu
 | Se a igreja... | O programa |
 | --- | --- |
 | Exporta os convidados em planilha | Lê o CSV como vier: cabeçalhos do formulário, `;` ou `,`, acentos do Excel |
-| Não exporta, ou exporta mal | Tem o próprio formulário de cadastro no painel do Join |
+| Não exporta, ou exporta mal | Um formulário próprio com os mesmos campos, feito só se precisar |
 | Tem API ou webhook na plataforma | Um adaptador fino transforma o envio em convidado; o núcleo não muda |
 | Não tem lista de células pronta | A planilha modelo e o cadastro pela tela montam a lista uma vez |
 | Usa critérios além do endereço | Os pesos ficam num lugar só e mudam sem mexer nas regras |

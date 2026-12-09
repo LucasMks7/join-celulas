@@ -15,6 +15,7 @@ from join_celulas.fluxo import (
     SemPermissao,
     aprovar,
     carregar,
+    direcionar_pelo_join,
     encaminhar,
     informar_acompanhamento,
     opcoes,
@@ -271,3 +272,21 @@ class TestAcompanhamento:
         with self.preparar(datetime.now) as banco:
             with pytest.raises(MembrosInvalidos):
                 informar_acompanhamento(banco, "A1", banco.celula("A1").lider, membros, None)
+
+
+class TestJoinEscolhe:
+    def test_tira_da_celula_sem_supervisor(self, banco):
+        convidado_id, d = preparar(banco, [(celula("SEM", None, rede=None), 1), (celula("A1", PAULA), 2)])
+        assert banco.direcionamento(d).celula == "SEM"
+        assert [cid for cid, _ in banco.fila_do_join()] == [convidado_id]
+
+        novo = direcionar_pelo_join(banco, convidado_id, "A1")
+        assert banco.direcionamento(d).situacao is Situacao.RECUSADO
+        assert banco.direcionamento(d).observacao == "o Join escolheu a A1"
+        assert [x.id for x in banco.fila_do_supervisor(PAULA.telefone)] == [novo.direcionamento_id]
+        assert banco.fila_do_join() == []
+
+    def test_so_quem_esta_na_fila(self, banco):
+        convidado_id, _ = preparar(banco)  # Foi direto para a Paula.
+        with pytest.raises(CelulaNaoPermitida):
+            direcionar_pelo_join(banco, convidado_id, "A2")

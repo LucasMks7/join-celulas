@@ -1,10 +1,12 @@
 """A tela do supervisor, pelo caminho que o navegador faz."""
 
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from join_celulas import fluxo
 from join_celulas.banco import Banco, Situacao
 from join_celulas.fluxo import carregar
 from join_celulas.localizacao import Coordenada, Local, Precisao
@@ -35,7 +37,7 @@ def caminho(tmp_path):
 
 @pytest.fixture
 def cliente(caminho):
-    return TestClient(criar_app(caminho))
+    return TestClient(criar_app(caminho, novo_localizador=LocalizadorFalso))
 
 
 def primeiro_da_fila(caminho, nome):
@@ -167,3 +169,78 @@ class TestTelaDoLider:
     def test_supervisor_que_nao_lidera_nao_tem_tela(self, cliente, caminho):
         pid, _ = primeiro_da_fila(caminho, "Paula Supervisora")
         assert cliente.get(f"/lider/{pid}").status_code == 404
+
+
+CABECALHO = (
+    "Data;Nome Completo;E-MAIL;TELEFONE COM (DDD);Sexo;Qual seu endereço? (Rua, número e complemento);"
+    "Bairro;Cidade;CEP (Exemplo.: XXXXX-XXX);Faixa Etária;Informe o Culto;"
+    "Preferência em algum dia da Semana? (escreva mais de 1 opção)"
+)
+
+
+def enviar(cliente, texto, codificacao="utf-8"):
+    arquivo = {"planilha": ("respostas.csv", texto.encode(codificacao), "text/csv")}
+    return cliente.post("/join/importar", files=arquivo)
+
+
+def na_fila_do_join(caminho):
+    """Um convidado salvo sem sugestão: o caso "sem sugestão" da fila manual."""
+    with Banco(caminho) as banco:
+        modelo, local = banco.convidado(1)
+        convidado_id, _ = banco.salvar_convidado(
+            dataclass_replace(modelo, nome="Olga Sem Sugestão", telefone="+5521900000088"), local
+        )
+    return convidado_id
+
+
+class TestTelaDoJoin:
+    def test_inicio_leva_ao_join(self, cliente):
+        assert 'href="/join"' in cliente.get("/").text
+
+    def test_fila_manual_mostra_quem_nao_teve_celula(self, cliente, caminho):
+        na_fila_do_join(caminho)
+        pagina = cliente.get("/join").text
+        assert "Olga Sem Sugestão" in pagina and "sem sugestão" in pagina
+        assert "Enviar planilha" in pagina
+
+    def test_planilha_do_formulario_como_veio(self, cliente, caminho):
+        # Exportada pelo Excel: cp1252 e ponto e vírgula, com uma linha ruim.
+        texto = "\n".join([
+            CABECALHO,
+            "09/12/2026 19:40;Nina Nova;;(21) 90000-0099;Feminino;Rua Fictícia, 1;Barra da Tijuca;Rio de Janeiro;;"
+            "Jovens solteiros (18 à 25 anos);Culto Domingo 17:00h;quinta",
+            "09/12/2026 19:41;Sem Telefone;;;Masculino;Rua Fictícia, 2;Taquara;Rio de Janeiro;;"
+            "Adultos casados (+ 25 anos);Culto Domingo 17:00h;não tenho preferência",
+        ])
+        pagina = enviar(cliente, texto, "cp1252").text
+        assert "Planilha recebida: 1 convidado novo" in pagina
+        assert "1 linha ignorada" in pagina and "Linha 3" in pagina
+        with Banco(caminho) as banco:
+            assert any(banco.convidado(d.convidado_id)[0].nome == "Nina Nova"
+                       for _, p, _, _ in banco.supervisores() for d in banco.fila_do_supervisor(p.telefone))
+
+    def test_enviar_de_novo_nao_duplica(self, cliente):
+        texto = (EXEMPLOS / "convidados.csv").read_text(encoding="utf-8")
+        pagina = enviar(cliente, texto).text
+        assert "Planilha recebida: 0 convidados novos" in pagina and "já estavam no sistema" in pagina
+
+    def test_sem_arquivo(self, cliente):
+        pagina = cliente.post("/join/importar", files={"planilha": ("vazio.csv", b"", "text/csv")}).text
+        assert "Escolha a planilha exportada" in pagina
+
+    def test_join_escolhe_a_celula(self, cliente, caminho):
+        convidado_id = na_fila_do_join(caminho)
+        with Banco(caminho) as banco:
+            opcoes = fluxo.opcoes(banco, convidado_id)
+        codigo = opcoes[0].celula.codigo
+        pagina = cliente.post(f"/join/convidados/{convidado_id}/direcionar", data={"celula": codigo}).text
+        assert f"Enviado para os supervisores da rede da {codigo}" in pagina
+        with Banco(caminho) as banco:
+            assert banco.fila_do_join() == []
+            [d] = banco.direcionamentos_do_convidado(convidado_id)
+            assert (d.celula, d.situacao) == (codigo, Situacao.AGUARDANDO_SUPERVISOR)
+
+    def test_celula_que_nao_serve(self, cliente, caminho):
+        convidado_id = na_fila_do_join(caminho)
+        pagina = cliente.post(f"/join/convidados/{convidado_id}/direcionar", data={"celula": "NAOEXISTE"}).text
+        assert "não serve para este convidado" in pagina

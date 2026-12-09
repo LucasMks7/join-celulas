@@ -180,26 +180,20 @@ class Carga:
     para_o_join: int = 0
 
 
-def carregar(
+def receber_convidados(
     banco: Banco,
     convidados: Iterable[Convidado],
-    celulas: Iterable[Celula],
     localizador: Localiza,
-    acompanhamentos: Iterable[Acompanhamento] = (),
     ao_avancar: Callable[[str, int, int], None] | None = None,
+    celulas: Iterable[Celula] | None = None,
 ) -> Carga:
-    """Importa células e convidados, sugere e põe cada convidado novo na fila certa.
+    """Sugere e põe cada convidado novo na fila certa, com as células do banco.
 
-    Reaproveita a simulação do comando `sugerir`, que reserva as vagas
-    dentro do lote, com a carga dos líderes e o acompanhamento mensal que
-    o banco já conhece.
+    É o que o Join faz com a planilha exportada do formulário. Reaproveita
+    a simulação do comando `sugerir`, que reserva as vagas dentro do lote,
+    com a carga dos líderes e o acompanhamento mensal que o banco conhece.
     """
-    celulas = list(celulas)
-    # Primeiro as células, porque o acompanhamento aponta para elas.
-    banco.importar_celulas(celulas)
-    for a in acompanhamentos:
-        banco.registrar_acompanhamento(a)
-
+    celulas = list(celulas) if celulas is not None else banco.celulas()
     simulacao = simular(
         convidados,
         celulas,
@@ -208,7 +202,11 @@ def carregar(
         ao_avancar=ao_avancar,
         acompanhamentos=banco.ultimos_acompanhamentos() or None,
     )
-    banco.importar_celulas(celulas, simulacao.locais_das_celulas)
+    sem_local = {codigo for codigo, local in banco.locais_das_celulas().items() if local is None}
+    banco.importar_celulas(
+        [c for c in celulas if c.codigo in sem_local],
+        simulacao.locais_das_celulas,
+    )
 
     carga = Carga()
     for caso in simulacao.casos:
@@ -223,3 +221,37 @@ def carregar(
         else:
             carga.para_supervisores += 1
     return carga
+
+
+def carregar(
+    banco: Banco,
+    convidados: Iterable[Convidado],
+    celulas: Iterable[Celula],
+    localizador: Localiza,
+    acompanhamentos: Iterable[Acompanhamento] = (),
+    ao_avancar: Callable[[str, int, int], None] | None = None,
+) -> Carga:
+    """Importa células e acompanhamentos e depois recebe os convidados."""
+    celulas = list(celulas)
+    # Primeiro as células, porque o acompanhamento aponta para elas.
+    banco.importar_celulas(celulas)
+    for a in acompanhamentos:
+        banco.registrar_acompanhamento(a)
+    return receber_convidados(banco, convidados, localizador, ao_avancar, celulas)
+
+
+def direcionar_pelo_join(banco: Banco, convidado_id: int, codigo: str) -> Encaminhamento:
+    """Uma pessoa do Join escolhe a célula de quem está na fila manual.
+
+    O convidado vai para os supervisores da rede da célula, como qualquer
+    outro: o Join escolhe, quem conhece a célula aprova. Se ele esperava
+    numa célula cuja rede não tem supervisor, aquele envio se encerra.
+    """
+    if convidado_id not in {cid for cid, _ in banco.fila_do_join()}:
+        raise CelulaNaoPermitida("este convidado não está na fila do Join")
+    if codigo not in {s.celula.codigo for s in opcoes(banco, convidado_id, 1000)}:
+        raise CelulaNaoPermitida(f"a célula {codigo} não serve para este convidado ou já foi tentada")
+    for d in banco.direcionamentos_do_convidado(convidado_id):
+        if d.situacao is Situacao.AGUARDANDO_SUPERVISOR:
+            banco.mudar_situacao(d.id, Situacao.RECUSADO, observacao=f"o Join escolheu a {codigo}")
+    return Encaminhamento(banco.direcionar(convidado_id, codigo), codigo)
