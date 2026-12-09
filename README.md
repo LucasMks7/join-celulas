@@ -61,6 +61,18 @@ Uma linha por célula, com os cabeçalhos de [exemplos/celulas.csv](exemplos/cel
 
 Todas as pessoas, telefones e endereços dos exemplos são inventados. Células acontecem de segunda a sexta; sábado e domingo são recusados.
 
+### Filtros
+
+`join_celulas.filtros.triar` separa, para cada convidado, as células em três grupos, sempre com o motivo:
+
+| Grupo | Quando | Exemplo de motivo |
+| --- | --- | --- |
+| Apta | Passa em tudo | |
+| Com ressalva | Só falha em algo flexível | "sexta não está entre os dias preferidos (terça, quinta)"; "público próximo: jovens casados numa célula de adultos casados" |
+| Eliminada | Inativa, sem vaga, restrita a outro sexo ou público incompatível | "recebe adultos casados, jovens casados, não crianças" |
+
+O dia é flexível porque o formulário pergunta a preferência, não a única possibilidade. Os públicos vizinhos ficam numa tabela só (`VIZINHOS`): menores só vão para células de menores, e quem marca "Mulheres" encontra células mistas de adultos quando não há célula só de mulheres. Sem nenhuma célula apta ou com ressalva, o convidado vai para a fila manual.
+
 ### Localização
 
 `join_celulas.localizacao.Localizador` transforma o endereço em coordenadas pela fonte mais precisa que responder: CEP, depois rua sem número, depois só o bairro. A escolha das fontes veio de uma medição com 30 CEPs públicos ([docs/localizacao.md](docs/localizacao.md)):

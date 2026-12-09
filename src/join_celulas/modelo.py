@@ -36,6 +36,10 @@ class Publico(Enum):
     ADULTO_COM_FILHOS = "adulto_com_filhos"
     MULHERES = "mulheres"  # quer célula só de mulheres
 
+    @property
+    def rotulo(self) -> str:
+        return _ROTULOS_DE_PUBLICO[self]
+
 
 class Dia(Enum):
     """Dias de célula: de segunda a sexta.
@@ -49,6 +53,31 @@ class Dia(Enum):
     QUARTA = "quarta"
     QUINTA = "quinta"
     SEXTA = "sexta"
+
+    @property
+    def rotulo(self) -> str:
+        return _ROTULOS_DE_DIA[self]
+
+
+_ROTULOS_DE_PUBLICO = {
+    Publico.CRIANCA: "crianças",
+    Publico.SUB13: "sub 13",
+    Publico.ADOLESCENTE: "adolescentes",
+    Publico.JOVEM_SOLTEIRO: "jovens solteiros",
+    Publico.JOVEM_CASADO: "jovens casados",
+    Publico.ADULTO_SOLTEIRO: "adultos solteiros",
+    Publico.ADULTO_CASADO: "adultos casados",
+    Publico.MELHOR_IDADE: "melhor idade",
+    Publico.ADULTO_COM_FILHOS: "adultos com filhos",
+    Publico.MULHERES: "mulheres",
+}
+_ROTULOS_DE_DIA = {
+    Dia.SEGUNDA: "segunda",
+    Dia.TERCA: "terça",
+    Dia.QUARTA: "quarta",
+    Dia.QUINTA: "quinta",
+    Dia.SEXTA: "sexta",
+}
 
 
 @dataclass(frozen=True)
