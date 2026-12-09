@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+
+# Segredos
+.env
+.env.*
+
+# Notas locais: citam a igreja e pessoas reais
+ANALISE.md
+IDEIA.txt
+
+# Dados reais de convidados e células nunca entram no repositório.
+# Exemplos fictícios ficam em exemplos/ e são liberados um a um.
+*.csv
+*.xlsx
+*.xls
+*.db
+*.sqlite3
+dados/
+!exemplos/*.csv

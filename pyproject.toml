@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "join-celulas"
+description = "Direciona os convidados de uma igreja para a célula certa: sugere, explica o motivo e acompanha o primeiro contato."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Lucas Marques de Assis" }]
+dynamic = ["version"]
+# O núcleo usa só a biblioteca padrão. As dependências entram com as sessões.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.dynamic]
+version = { attr = "join_celulas.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
