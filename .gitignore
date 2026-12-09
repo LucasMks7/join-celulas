@@ -28,3 +28,6 @@ dados/
 
 # Relatórios gerados: levam nomes e telefones
 relatorio*.html
+
+# Anotações do Lucas com células reais: nunca vão para o repositório público.
+Exemplo_*.txt

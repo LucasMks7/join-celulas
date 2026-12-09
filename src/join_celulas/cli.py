@@ -2,6 +2,8 @@
 
 join-celulas conferir convidados ARQUIVO.csv
 join-celulas sugerir CONVIDADOS.csv CELULAS.csv [--html relatorio.html]
+join-celulas carregar CONVIDADOS.csv CELULAS.csv [--acompanhamentos A.csv] [--banco B.db]
+join-celulas servir [--banco B.db] [--porta 8000]
 """
 
 from __future__ import annotations
@@ -111,6 +113,57 @@ def sugerir(
     return 0
 
 
+def carregar(
+    arquivo_de_convidados: str,
+    arquivo_de_celulas: str,
+    arquivo_de_acompanhamentos: str | None = None,
+    caminho_do_banco: str | None = None,
+    localizador: Localiza | None = None,
+) -> int:
+    """Põe os convidados no banco, cada um na fila do supervisor certo."""
+    from .banco import Banco
+    from .fluxo import carregar as carregar_no_banco
+
+    try:
+        convidados = _ler(ler_convidados, arquivo_de_convidados)
+        celulas = _ler(ler_celulas, arquivo_de_celulas)
+        acompanhamentos = _ler(ler_acompanhamentos, arquivo_de_acompanhamentos) if arquivo_de_acompanhamentos else []
+    except FileNotFoundError as erro:
+        print(f"Arquivo não encontrado: {erro.filename}", file=sys.stderr)
+        return 2
+    except PlanilhaInvalida as erro:
+        print(f"Não deu para ler a planilha: {erro}", file=sys.stderr)
+        return 2
+
+    proprio = localizador is None
+    localizador = localizador or Localizador()
+    try:
+        with Banco(caminho_do_banco) as banco:
+            carga = carregar_no_banco(banco, convidados, celulas, localizador, acompanhamentos, _progresso)
+    finally:
+        if proprio:
+            localizador.fechar()
+    print(
+        f"{carga.convidados_novos} convidados novos · {carga.para_supervisores} na fila dos supervisores"
+        f" · {carga.para_o_join} na fila do Join · {carga.repetidos} já estavam no banco"
+    )
+    return 0
+
+
+def servir(caminho_do_banco: str | None = None, porta: int = 8000) -> int:
+    try:
+        import uvicorn
+
+        from .web import criar_app
+    except ImportError:
+        print('As telas precisam do extra "web": pip install "join-celulas[web]"', file=sys.stderr)
+        return 2
+    # Só neste computador: sem login, a tela não pode ficar aberta na rede.
+    print(f"Abra http://127.0.0.1:{porta} no navegador. Ctrl+C para parar.")
+    uvicorn.run(criar_app(caminho_do_banco), host="127.0.0.1", port=porta, log_level="warning")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="join-celulas",
@@ -138,7 +191,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="CSV com membros ativos e de quem cada célula mais precisa",
     )
 
+    p_carregar = comandos.add_parser(
+        "carregar", help="põe convidados e células no banco e manda cada convidado para o supervisor certo"
+    )
+    p_carregar.add_argument("convidados", help="CSV de convidados")
+    p_carregar.add_argument("celulas", help="CSV de células")
+    p_carregar.add_argument("--acompanhamentos", metavar="ARQUIVO", help="CSV do acompanhamento mensal")
+    p_carregar.add_argument("--banco", metavar="ARQUIVO", help="banco SQLite (padrão: na pasta de dados)")
+
+    p_servir = comandos.add_parser("servir", help="abre as telas no navegador, só neste computador")
+    p_servir.add_argument("--banco", metavar="ARQUIVO", help="banco SQLite (padrão: na pasta de dados)")
+    p_servir.add_argument("--porta", type=int, default=8000)
+
     args = parser.parse_args(argv)
+    if args.comando == "carregar":
+        return carregar(args.convidados, args.celulas, args.acompanhamentos, args.banco)
+    if args.comando == "servir":
+        return servir(args.banco, args.porta)
     if args.comando == "sugerir":
         return sugerir(
             args.convidados,

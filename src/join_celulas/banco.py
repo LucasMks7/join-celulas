@@ -249,6 +249,35 @@ class Banco:
         linha = self._con.execute("SELECT * FROM pessoas WHERE telefone = ?", (telefone,)).fetchone()
         return Pessoa(linha["nome"], linha["telefone"], linha["email"]) if linha else None
 
+    def pessoa_por_id(self, pessoa_id: int) -> Pessoa | None:
+        linha = self._con.execute("SELECT * FROM pessoas WHERE id = ?", (pessoa_id,)).fetchone()
+        return Pessoa(linha["nome"], linha["telefone"], linha["email"]) if linha else None
+
+    def supervisores(self) -> list[tuple[int, Pessoa, tuple[str, ...], int]]:
+        """(id, pessoa, redes, convidados aguardando), em ordem de nome."""
+        linhas = self._con.execute(
+            """SELECT p.id, p.nome, p.telefone, p.email,
+                      GROUP_CONCAT(DISTINCT r.nome) AS redes,
+                      (SELECT COUNT(*) FROM direcionamentos d
+                         JOIN celulas c2 ON c2.codigo = d.celula
+                        WHERE c2.supervisor_id = p.id AND d.situacao = ?) AS aguardando
+               FROM pessoas p
+               JOIN celulas c ON c.supervisor_id = p.id
+               LEFT JOIN redes r ON r.id = c.rede_id
+               GROUP BY p.id
+               ORDER BY p.nome""",
+            (Situacao.AGUARDANDO_SUPERVISOR.value,),
+        )
+        return [
+            (
+                linha["id"],
+                Pessoa(linha["nome"], linha["telefone"], linha["email"]),
+                tuple(sorted((linha["redes"] or "").split(","))) if linha["redes"] else (),
+                linha["aguardando"],
+            )
+            for linha in linhas
+        ]
+
     # --- Células ----------------------------------------------------------
 
     def salvar_celula(self, celula: Celula, local: Local | None = None) -> None:
@@ -339,6 +368,11 @@ class Banco:
             rede=linha["rede"],
             auxiliares=auxiliares,
         )
+
+    def celula(self, codigo: str) -> Celula | None:
+        # As células de uma igreja são centenas, não milhões: reaproveitar a
+        # consulta de todas é mais simples do que manter duas.
+        return next((c for c in self.celulas() if c.codigo == codigo), None)
 
     def locais_das_celulas(self) -> dict[str, Local | None]:
         return {
@@ -510,6 +544,45 @@ class Banco:
             "SELECT * FROM direcionamentos WHERE id = ?", (direcionamento_id,)
         ).fetchone()
         return _direcionamento(linha) if linha else None
+
+    def direcionamentos_do_convidado(self, convidado_id: int) -> list[Direcionamento]:
+        linhas = self._con.execute(
+            "SELECT * FROM direcionamentos WHERE convidado_id = ? ORDER BY criado_em, id", (convidado_id,)
+        )
+        return [_direcionamento(linha) for linha in linhas]
+
+    def fila_do_join(self) -> list[tuple[int, str]]:
+        """(convidado, por quê) de quem precisa de uma pessoa do Join.
+
+        Duas situações: nenhum direcionamento em andamento (todas as
+        sugestões recusadas, ou nenhuma), ou um direcionamento esperando
+        numa célula sem supervisor.
+        """
+        sem_caminho = self._con.execute(
+            """SELECT c.id FROM convidados c
+               WHERE NOT EXISTS (
+                   SELECT 1 FROM direcionamentos d
+                   WHERE d.convidado_id = c.id AND d.situacao != ?)
+               ORDER BY c.cadastrado_em, c.id""",
+            (Situacao.RECUSADO.value,),
+        )
+        sem_supervisor = self._con.execute(
+            """SELECT d.convidado_id, d.celula FROM direcionamentos d
+               JOIN celulas c ON c.codigo = d.celula
+               WHERE d.situacao = ? AND c.supervisor_id IS NULL
+               ORDER BY d.criado_em, d.id""",
+            (Situacao.AGUARDANDO_SUPERVISOR.value,),
+        )
+        fila = []
+        for linha in sem_caminho:
+            recusas = len(self.direcionamentos_do_convidado(linha["id"]))
+            if recusas:
+                plural = "sugestão recusada" if recusas == 1 else "sugestões recusadas"
+                fila.append((linha["id"], f"{recusas} {plural}, sem outra opção"))
+            else:
+                fila.append((linha["id"], "sem sugestão"))
+        fila += [(linha["convidado_id"], f"a célula {linha['celula']} não tem supervisor") for linha in sem_supervisor]
+        return fila
 
     def fila_do_supervisor(self, telefone: str) -> list[Direcionamento]:
         """O que espera a aprovação de quem supervisiona a célula, do mais antigo ao mais novo."""
