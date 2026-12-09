@@ -65,7 +65,8 @@ O endereço pode ser de casa, do trabalho ou perto da sede: a pessoa escolhe ond
 - **Banco:** SQLite com SQL escrito à mão. Se o programa for hospedado para várias pessoas usarem, PostgreSQL.
 - **Supervisão por rede** (decidido em 09/12): qualquer supervisor da rede aprova o convidado de qualquer célula dela. Tabela `supervisores_da_rede` (migração 2); o supervisor anotado numa célula passa a supervisionar a rede.
 - **Interface:** FastAPI com HTML e CSS montados no servidor e formulários comuns, sem framework (sessão 69). Funciona sem JavaScript em qualquer celular; JavaScript só onde fizer falta. As regras ficam em `fluxo.py`, e a tela só as chama.
-- **Desenho das telas no Figma** (pedido em 09/12), modelado a partir das regras já testadas: supervisor, líder e Join.
+- **Desenho das telas no Figma** (pedido em 09/12, feito na sessão 70), modelado a partir das regras já testadas: supervisor, líder e rascunho do Join. O CSS de `web.py` segue os mesmos componentes (botões e selos).
+- **Só o líder informa o acompanhamento mensal** (sessão 70). O auxiliar vê o número e os convidados da célula, com o telefone, para poder ligar.
 - **Localização (medida na sessão 63, [docs/localizacao.md](docs/localizacao.md)):** CEP na AwesomeAPI (erro mediano de 20 m), depois rua sem número no Nominatim, depois só o bairro (erro mediano de 750 m). A BrasilAPI ficou de fora: devolveu o centro da cidade para 29 de 30 CEPs. Saem só CEP, rua sem número, bairro e cidade, com cache local.
 - **Células só de segunda a sexta.** Não há célula no fim de semana; a planilha recusa sábado e domingo.
 - **Aviso ao líder:** link do WhatsApp com a mensagem pronta (`wa.me`), sem API paga. E-mail opcional.

@@ -211,6 +211,10 @@ class Banco:
             self._con.close()
             raise
 
+    def agora(self) -> datetime:
+        """O relógio do banco: nos testes, um relógio fixo."""
+        return self._agora()
+
     def fechar(self) -> None:
         self._con.close()
 
@@ -316,6 +320,32 @@ class Banco:
             f"SELECT 1 FROM celulas c WHERE c.codigo = :codigo AND {_PODE_DECIDIR}",
             {"codigo": codigo, "telefone": telefone},
         ).fetchone() is not None
+
+    def lideres(self) -> list[tuple[int, Pessoa, tuple[str, ...]]]:
+        """(id, pessoa, células que lidera ou auxilia), em ordem de nome."""
+        linhas = self._con.execute(
+            """SELECT p.id, p.nome, p.telefone, p.email, c.codigo AS celula FROM pessoas p
+               JOIN celulas c ON c.lider_id = p.id
+               UNION
+               SELECT p.id, p.nome, p.telefone, p.email, a.celula FROM pessoas p
+               JOIN auxiliares a ON a.pessoa_id = p.id
+               ORDER BY 2, 5"""
+        )
+        pessoas: dict[int, tuple[Pessoa, list[str]]] = {}
+        for linha in linhas:
+            _, celulas = pessoas.setdefault(
+                linha["id"], (Pessoa(linha["nome"], linha["telefone"], linha["email"]), [])
+            )
+            celulas.append(linha["celula"])
+        return [(pid, pessoa, tuple(celulas)) for pid, (pessoa, celulas) in pessoas.items()]
+
+    def celulas_da_pessoa(self, telefone: str) -> list[tuple[Celula, bool]]:
+        """(célula, é o líder) de cada célula que a pessoa lidera ou auxilia."""
+        return [
+            (c, c.lider.telefone == telefone)
+            for c in self.celulas()
+            if c.lider.telefone == telefone or any(a.telefone == telefone for a in c.auxiliares)
+        ]
 
     # --- Células ----------------------------------------------------------
 
@@ -637,6 +667,22 @@ class Banco:
                 WHERE d.situacao = :aguardando AND {_PODE_DECIDIR}
                 ORDER BY d.criado_em, d.id""",
             {"telefone": telefone, "aguardando": Situacao.AGUARDANDO_SUPERVISOR.value},
+        )
+        return [_direcionamento(linha) for linha in linhas]
+
+    def convidados_da_celula(self, codigo: str, dias: int = 30) -> list[Direcionamento]:
+        """Os aceitos para a célula nos últimos dias, do mais recente ao mais antigo.
+
+        O que ainda espera o supervisor não entra: o líder só recebe quem
+        foi aprovado.
+        """
+        desde = (self._agora() - timedelta(days=dias)).isoformat(timespec="seconds")
+        marcas = ", ".join("?" for _ in _ACEITOS)
+        linhas = self._con.execute(
+            f"""SELECT * FROM direcionamentos
+                WHERE celula = ? AND situacao IN ({marcas}) AND criado_em >= ?
+                ORDER BY atualizado_em DESC, id DESC""",
+            (codigo, *_ACEITOS, desde),
         )
         return [_direcionamento(linha) for linha in linhas]
 

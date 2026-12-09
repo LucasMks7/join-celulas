@@ -1,4 +1,4 @@
-"""As telas, servidas pelo FastAPI. Por enquanto, a do supervisor.
+"""As telas, servidas pelo FastAPI: a do supervisor e a do líder.
 
 A página é montada no servidor, com formulários HTML comuns: aprovar é
 um formulário com um botão. Funciona sem JavaScript, em qualquer
@@ -14,6 +14,7 @@ lá, isto só roda no próprio computador, com dados fictícios.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -24,7 +25,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import fluxo
 from .banco import Banco, Direcionamento, Situacao
-from .modelo import Convidado, Dia, Sexo
+from .modelo import Acompanhamento, Celula, Convidado, Dia, Sexo
 
 _ESTILO = """
 :root { color-scheme: light; --tinta: #1d2433; --suave: #5b6478; --linha: #e3e6ee; --fundo: #f6f7fb;
@@ -63,6 +64,22 @@ textarea { min-height: 64px; }
 .pessoas li { background: #fff; border: 1px solid var(--linha); border-radius: 12px; margin-bottom: 10px; }
 .pessoas a { display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; text-decoration: none; color: inherit; }
 .contagem { font-weight: 700; color: var(--verde); white-space: nowrap; }
+h2.secao { font-size: 20px; margin: 28px 0 2px; }
+.titulo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.selo { font-size: 13px; font-weight: 600; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.selo.verde { color: var(--verde); background: var(--verde-fundo); }
+.selo.ambar { color: var(--ambar); background: var(--ambar-fundo); }
+.selo.cinza { color: var(--suave); background: #eceef3; }
+input[type=number] { width: 100%; font: inherit; padding: 8px 12px; border: 1px solid var(--linha); border-radius: 8px; }
+fieldset { border: 0; padding: 0; margin: 10px 0 0; }
+legend { font-size: 14px; padding: 0; margin-bottom: 4px; }
+.escolhas { display: flex; gap: 8px; }
+.escolhas label { flex: 1; margin: 0; text-align: center; font-size: 15px; border: 1px solid var(--linha);
+  border-radius: 10px; padding: 10px 6px; cursor: pointer; background: #fff; }
+.escolhas label:has(input:checked) { border: 2px solid var(--verde); background: var(--verde-fundo); color: var(--verde); font-weight: 600; }
+.escolhas input { accent-color: var(--verde); }
+.salvar { margin-top: 14px; }
+.telefone { font-weight: 600; font-size: 17px; text-decoration: none; }
 """
 
 
@@ -108,7 +125,31 @@ _RECADOS = {
     "nao_permitida": ("erro", "Essa célula não serve para este convidado ou já foi tentada."),
     "sem_permissao": ("erro", "Este convidado não está numa rede que você supervisiona."),
     "ja_decidido": ("erro", "Alguém já decidiu sobre este convidado."),
+    "acompanhamento": ("ok", "Acompanhamento da {celula} salvo. Ele já pesa nas próximas sugestões."),
+    "membros": ("erro", f"Informe quantos membros ativos a célula tem, de 0 a {fluxo.MAXIMO_DE_MEMBROS}."),
+    "so_o_lider": ("erro", "Só o líder da célula informa o acompanhamento."),
 }
+
+_MESES = (
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+)
+
+_PRECISA_DE = {Sexo.MASCULINO: "homens", Sexo.FEMININO: "mulheres", None: "tanto faz"}
+
+# O selo de cada convidado na tela do líder.
+_SELO_DO_LIDER = {
+    Situacao.APROVADO: ("verde", "aprovado {quando}"),
+    Situacao.LIDER_AVISADO: ("ambar", "avisado {quando}"),
+    Situacao.CONTATO_FEITO: ("cinza", "contato feito"),
+}
+
+
+def _telefone_legivel(telefone: str) -> str:
+    """+5521900001001 → (21) 90000-1001."""
+    numero = telefone.removeprefix("+55")
+    ddd, resto = numero[:2], numero[2:]
+    return f"({ddd}) {resto[:-4]}-{resto[-4:]}"
 
 
 def _recado(params: dict[str, str]) -> str:
@@ -135,7 +176,14 @@ def criar_app(caminho_do_banco: str | Path | None = None, agora=datetime.now) ->
     def inicio():
         with abrir() as banco:
             supervisores = banco.supervisores()
+            lideres = [(pid, p, celulas, len(_convidados_de(banco, celulas))) for pid, p, celulas in banco.lideres()]
             no_join = len(banco.fila_do_join())
+        de_lideres = "".join(
+            f'<li><a href="/lider/{pid}"><span><b>{escape(p.nome)}</b><br>'
+            f'<span class="opcao">{escape(", ".join(celulas))}</span></span>'
+            f'<span class="contagem">{n} convidado{"s" if n != 1 else ""}</span></a></li>'
+            for pid, p, celulas, n in lideres
+        )
         itens = "".join(
             f'<li><a href="/supervisor/{pid}"><span><b>{escape(p.nome)}</b><br>'
             f'<span class="opcao">{escape(", ".join(redes) or "sem rede")}</span></span>'
@@ -146,7 +194,10 @@ def criar_app(caminho_do_banco: str | Path | None = None, agora=datetime.now) ->
 <h1>join-celulas</h1>
 <p class="sub">Quem está usando?</p>
 <p class="aviso-dev">Versão de teste, com dados fictícios e ainda sem login: o acesso por papel chega na sessão 75.</p>
+<h2 class="secao">Supervisores</h2>
 <ul class="pessoas">{itens or '<li class="vazio">Nenhum supervisor cadastrado. Rode <code>join-celulas carregar</code>.</li>'}</ul>
+<h2 class="secao">Líderes e auxiliares</h2>
+<ul class="pessoas">{de_lideres or '<li class="vazio">Nenhuma célula cadastrada.</li>'}</ul>
 <p class="sub">Fila do Join: {no_join} convidado{'s' if no_join != 1 else ''} esperando uma pessoa da equipe.</p>""")
 
     @app.get("/supervisor/{pessoa_id}", response_class=HTMLResponse)
@@ -223,7 +274,143 @@ def criar_app(caminho_do_banco: str | Path | None = None, agora=datetime.now) ->
 
         return await _decidir(direcionamento_id, request, acao)
 
+    @app.get("/lider/{pessoa_id}", response_class=HTMLResponse)
+    def lider(pessoa_id: int, request: Request):
+        with abrir() as banco:
+            pessoa = banco.pessoa_por_id(pessoa_id)
+            celulas = banco.celulas_da_pessoa(pessoa.telefone) if pessoa else []
+            if not celulas:
+                raise HTTPException(404, "líder não encontrado")
+            mensais = banco.ultimos_acompanhamentos()
+            secoes = [
+                _secao_da_celula(banco, celula, e_lider, mensais.get(celula.codigo), pessoa_id, agora())
+                for celula, e_lider in celulas
+            ]
+        return _pagina(f"Células de {pessoa.nome}", f"""
+<a href="/">← trocar de pessoa</a>
+<h1>{escape(pessoa.nome)}</h1>
+{_recado(dict(request.query_params))}
+{"".join(secoes)}""")
+
+    @app.post("/celulas/{codigo}/acompanhamento")
+    async def acompanhamento(codigo: str, request: Request):
+        dados = await _formulario(request)
+        try:
+            pessoa_id = int(dados.get("por", ""))
+        except ValueError:
+            raise HTTPException(400, "falta quem informou")
+
+        def voltar(recado: str) -> RedirectResponse:
+            params = urlencode({"recado": recado, "celula": codigo})
+            return RedirectResponse(f"/lider/{pessoa_id}?{params}", status_code=303)
+
+        with abrir() as banco:
+            pessoa = banco.pessoa_por_id(pessoa_id)
+            if pessoa is None or banco.celula(codigo) is None:
+                raise HTTPException(404)
+            try:
+                membros = int(dados.get("membros", "").strip())
+            except ValueError:
+                return voltar("membros")
+            precisa_de = {"masculino": Sexo.MASCULINO, "feminino": Sexo.FEMININO}.get(dados.get("precisa_de", ""))
+            try:
+                fluxo.informar_acompanhamento(banco, codigo, pessoa, membros, precisa_de)
+            except fluxo.SemPermissao:
+                return voltar("so_o_lider")
+            except fluxo.MembrosInvalidos:
+                return voltar("membros")
+        return voltar("acompanhamento")
+
     return app
+
+
+def _convidados_de(banco: Banco, codigos: Iterable[str]) -> list[Direcionamento]:
+    return [d for codigo in codigos for d in banco.convidados_da_celula(codigo)]
+
+
+def _secao_da_celula(
+    banco: Banco,
+    celula: Celula,
+    e_lider: bool,
+    ultimo: Acompanhamento | None,
+    pessoa_id: int,
+    agora: datetime,
+) -> str:
+    """Uma célula na tela do líder: o acompanhamento do mês e os convidados."""
+    cabecalho = (
+        f'<p class="sub">{escape(celula.codigo)} · {escape(celula.nome)} · {escape(celula.dia.rotulo)}, '
+        f'{celula.horario:%H:%M} · {escape(celula.bairro)}{"" if e_lider else " · você é auxiliar"}</p>'
+    )
+    convidados = banco.convidados_da_celula(celula.codigo)
+    cartoes = "".join(_cartao_do_lider(banco, d, agora) for d in convidados)
+    return f"""<section>
+{cabecalho}
+{_cartao_do_acompanhamento(celula, e_lider, ultimo, pessoa_id, agora)}
+<h2 class="secao">Seus convidados</h2>
+<p class="sub">Aprovados para a {escape(celula.codigo)} nos últimos 30 dias. Só o líder e os auxiliares veem o telefone.</p>
+{cartoes or '<p class="vazio">Nenhum convidado nos últimos 30 dias.</p>'}
+</section>"""
+
+
+def _cartao_do_acompanhamento(
+    celula: Celula, e_lider: bool, ultimo: Acompanhamento | None, pessoa_id: int, agora: datetime
+) -> str:
+    mes = _MESES[agora.month - 1]
+    deste_mes = ultimo is not None and (ultimo.mes.year, ultimo.mes.month) == (agora.year, agora.month)
+    selo = (
+        '<span class="selo verde">informado</span>' if deste_mes else '<span class="selo ambar">pendente</span>'
+    )
+    if ultimo is None:
+        historico = "A célula ainda não informou nenhum acompanhamento."
+    elif deste_mes and ultimo.informado_em:
+        historico = f"Informado em {ultimo.informado_em:%d/%m} às {ultimo.informado_em:%H:%M}."
+    else:
+        historico = (
+            f"Último: {_MESES[ultimo.mes.month - 1]}, {ultimo.membros_ativos} membro"
+            f"{'s' if ultimo.membros_ativos != 1 else ''}, {_PRECISA_DE[ultimo.precisa_de]}."
+        )
+    titulo = f'<div class="titulo"><h2>Acompanhamento de {mes}</h2>{selo}</div>'
+    if not e_lider:
+        return f"""<article class="cartao">{titulo}
+<p class="dados">Quem informa é o líder, {escape(celula.lider.nome)}. {escape(historico)}</p></article>"""
+
+    membros = ultimo.membros_ativos if deste_mes else ""
+    marcado = ultimo.precisa_de if deste_mes else None
+    escolhas = "".join(
+        f'<label><input type="radio" name="precisa_de" value="{valor}"'
+        f'{" checked" if sexo is marcado else ""}> {rotulo}</label>'
+        for valor, sexo, rotulo in (
+            ("masculino", Sexo.MASCULINO, "Homens"),
+            ("feminino", Sexo.FEMININO, "Mulheres"),
+            ("", None, "Tanto faz"),
+        )
+    )
+    return f"""<article class="cartao">{titulo}
+<p class="dados">Leva 10 segundos e ajuda a mandar para a sua célula as pessoas certas.</p>
+<form method="post" action="/celulas/{escape(celula.codigo)}/acompanhamento">
+<input type="hidden" name="por" value="{pessoa_id}">
+<label for="membros-{escape(celula.codigo)}">Membros ativos</label>
+<input type="number" id="membros-{escape(celula.codigo)}" name="membros" min="0" max="{fluxo.MAXIMO_DE_MEMBROS}"
+ inputmode="numeric" required value="{membros}">
+<fieldset><legend>De quem a célula mais precisa?</legend><div class="escolhas">{escolhas}</div></fieldset>
+<p class="salvar"><button class="aprovar">{"Corrigir" if deste_mes else "Salvar"} acompanhamento</button></p>
+</form>
+<p class="opcao">{escape(historico)}</p></article>"""
+
+
+def _cartao_do_lider(banco: Banco, d: Direcionamento, agora: datetime) -> str:
+    """Um convidado aprovado para a célula, com o telefone para o contato."""
+    convidado, _ = banco.convidado(d.convidado_id)
+    classe, texto = _SELO_DO_LIDER[d.situacao]
+    sexo = "mulher" if convidado.sexo is Sexo.FEMININO else "homem"
+    telefone = _telefone_legivel(convidado.telefone)
+    return f"""<article class="cartao">
+<div class="titulo"><h2>{escape(convidado.nome)}</h2>
+<span class="selo {classe}">{escape(texto.format(quando=_ha_quanto(d.atualizado_em, agora)))}</span></div>
+<p class="dados">{sexo} · {escape(convidado.publico.rotulo)} · {escape(convidado.bairro)}, {escape(convidado.cidade)}
+ · {escape(_dias(convidado))}</p>
+<a class="telefone" href="tel:{escape(convidado.telefone)}">{escape(telefone)}</a>
+</article>"""
 
 
 def _cartao(banco: Banco, d: Direcionamento, pessoa_id: int, agora: datetime) -> str:

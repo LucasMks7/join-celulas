@@ -8,12 +8,15 @@ import pytest
 
 from join_celulas.banco import Banco, Situacao
 from join_celulas.fluxo import (
+    MAXIMO_DE_MEMBROS,
     CelulaNaoPermitida,
+    MembrosInvalidos,
     MotivoObrigatorio,
     SemPermissao,
     aprovar,
     carregar,
     encaminhar,
+    informar_acompanhamento,
     opcoes,
     recusar,
     trocar,
@@ -233,3 +236,38 @@ class TestCarregar:
         segunda = carregar(banco, *args)
         assert segunda.convidados_novos == 0
         assert segunda.repetidos == 10
+
+
+class TestAcompanhamento:
+    def preparar(self, relogio):
+        banco = Banco(":memory:", agora=relogio)
+        banco.salvar_celula(celula("A1", PAULA), local(1))
+        return banco
+
+    def test_lider_informa_o_mes_corrente(self):
+        with self.preparar(lambda: datetime(2026, 12, 9, 21, 0)) as banco:
+            lider = banco.celula("A1").lider
+            informar_acompanhamento(banco, "A1", lider, 11, Sexo.MASCULINO)
+            mensal = banco.ultimos_acompanhamentos()["A1"]
+            assert mensal.mes.isoformat() == "2026-12-01"
+            assert (mensal.membros_ativos, mensal.precisa_de) == (11, Sexo.MASCULINO)
+
+    def test_informar_de_novo_corrige(self):
+        with self.preparar(lambda: datetime(2026, 12, 9, 21, 0)) as banco:
+            lider = banco.celula("A1").lider
+            informar_acompanhamento(banco, "A1", lider, 11, Sexo.MASCULINO)
+            informar_acompanhamento(banco, "A1", lider, 12, None)
+            mensal = banco.ultimos_acompanhamentos()["A1"]
+            assert (mensal.membros_ativos, mensal.precisa_de) == (12, None)
+
+    def test_so_o_lider_informa(self):
+        with self.preparar(datetime.now) as banco:
+            with pytest.raises(SemPermissao):
+                informar_acompanhamento(banco, "A1", PAULA, 11, None)
+            assert banco.ultimos_acompanhamentos() == {}
+
+    @pytest.mark.parametrize("membros", [-1, MAXIMO_DE_MEMBROS + 1])
+    def test_membros_fora_do_razoavel(self, membros):
+        with self.preparar(datetime.now) as banco:
+            with pytest.raises(MembrosInvalidos):
+                informar_acompanhamento(banco, "A1", banco.celula("A1").lider, membros, None)

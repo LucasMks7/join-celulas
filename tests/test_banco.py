@@ -255,3 +255,39 @@ class TestDirecionamentos:
         banco.mudar_situacao(antigo, Situacao.APROVADO)
         banco._con.execute("UPDATE direcionamentos SET criado_em = '2026-10-01T10:00:00' WHERE id = ?", (antigo,))
         assert banco.convidados_recentes() == {"C01": 1}
+
+
+class TestTelaDoLider:
+    @pytest.fixture
+    def preparado(self, banco):
+        banco.salvar_celula(CELULA, LOCAL)
+        convidado_id, _ = banco.salvar_convidado(CONVIDADA, LOCAL)
+        return banco, convidado_id
+
+    def test_lider_e_auxiliar_aparecem_com_a_celula(self, preparado):
+        banco, _ = preparado
+        nomes = {p.nome: celulas for _, p, celulas in banco.lideres()}
+        assert nomes == {"Marcos Líder": ("C01",), "Rui Auxiliar": ("C01",)}
+
+    def test_celulas_da_pessoa_dizem_quem_e_o_lider(self, preparado):
+        banco, _ = preparado
+        [(celula, e_lider)] = banco.celulas_da_pessoa(LIDER.telefone)
+        assert celula.codigo == "C01" and e_lider
+        [(_, e_lider)] = banco.celulas_da_pessoa(AUXILIAR.telefone)
+        assert not e_lider
+        assert banco.celulas_da_pessoa(SUPERVISORA.telefone) == []
+
+    def test_convidados_da_celula_so_os_aceitos(self, preparado):
+        banco, convidado_id = preparado
+        d = banco.direcionar(convidado_id, "C01")
+        assert banco.convidados_da_celula("C01") == []  # Ainda espera o supervisor.
+        banco.mudar_situacao(d, Situacao.APROVADO, por=SUPERVISORA)
+        [aceito] = banco.convidados_da_celula("C01")
+        assert aceito.id == d
+
+    def test_convidados_da_celula_esquece_depois_de_30_dias(self, preparado, relogio):
+        banco, convidado_id = preparado
+        d = banco.direcionar(convidado_id, "C01")
+        banco.mudar_situacao(d, Situacao.APROVADO, por=SUPERVISORA)
+        relogio.agora += timedelta(days=31)
+        assert banco.convidados_da_celula("C01") == []

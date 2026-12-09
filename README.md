@@ -6,7 +6,7 @@ Direciona os convidados de uma igreja para a célula certa, em minutos.
 
 Depois do culto, a equipe de integração recebe os visitantes e anota os dados de cada um. Hoje, alguém lê esses cadastros e escolhe à mão a célula de cada pessoa. Este programa sugere as células mais adequadas, explica o motivo, deixa a equipe aprovar com um clique e avisa o líder com a mensagem pronta.
 
-> **Em construção.** Já funcionam a sugestão das células, com o motivo, e a tela do supervisor: o convidado cai na fila dos supervisores da rede da melhor célula, e qualquer um deles aprova, troca ou recusa. Próximas: a tela do líder, com o acompanhamento do mês, e a do Join.
+> **Em construção.** Já funcionam a sugestão das células, com o motivo, a tela do supervisor (o convidado cai na fila dos supervisores da rede da melhor célula, e qualquer um deles aprova, troca ou recusa) e a do líder (o acompanhamento do mês e os convidados aprovados, com o telefone). Próxima: a tela do Join.
 
 ### Banco de dados
 
@@ -37,7 +37,16 @@ join-celulas servir --banco demo.db
 
 Quem recebe o convidado vê o histórico ("C03 recusada: célula em pausa até janeiro"). A fila do Join também recebe quem não tem célula compatível e quem foi para uma célula cuja rede não tem supervisor. O supervisor não vê o telefone do convidado: não precisa dele para decidir, e quem liga é o líder.
 
-As regras ficam em `fluxo.py`, testadas sem navegador; a tela (`web.py`, FastAPI com formulários HTML, sem JavaScript) só traduz cada clique numa chamada. **Ainda não há login:** quem usa escolhe o próprio nome, por isso o servidor só aceita conexões deste computador. O acesso por papel vem antes de qualquer uso real.
+### Tela do líder
+
+Na mesma página inicial, cada líder e auxiliar abre a tela das suas células:
+
+- **acompanhamento do mês:** o líder informa os membros ativos e de quem a célula mais precisa (homens, mulheres ou tanto faz). Informar de novo no mesmo mês corrige; o selo mostra se o mês está pendente. Só o líder informa: o auxiliar vê o último número;
+- **seus convidados:** os aprovados para a célula nos últimos 30 dias, com o telefone para ligar. Só o líder e os auxiliares daquela célula veem o telefone; o que ainda espera o supervisor não aparece.
+
+O desenho das telas (supervisor, líder e um rascunho da do Join) foi feito antes no Figma, com dados fictícios e os mesmos componentes de botão e selo usados no CSS.
+
+As regras ficam em `fluxo.py`, testadas sem navegador; as telas (`web.py`, FastAPI com formulários HTML, sem JavaScript) só traduzem cada clique numa chamada. **Ainda não há login:** quem usa escolhe o próprio nome, por isso o servidor só aceita conexões deste computador. O acesso por papel vem antes de qualquer uso real.
 
 ### Sugerir células
 

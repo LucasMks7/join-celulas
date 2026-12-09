@@ -114,3 +114,56 @@ class TestDecisoes:
         pagina = cliente.get(f"/supervisor/{pid}").text
         assert "<script>alert(1)</script>" not in pagina
         assert "&lt;script&gt;alert(1)&lt;/script&gt;" in pagina
+
+
+def lider_da_celula(caminho, codigo):
+    with Banco(caminho) as banco:
+        lider = banco.celula(codigo).lider
+        return next(pid for pid, p, _ in banco.lideres() if p.telefone == lider.telefone)
+
+
+class TestTelaDoLider:
+    def test_inicio_lista_os_lideres(self, cliente):
+        pagina = cliente.get("/").text
+        assert "Líderes e auxiliares" in pagina and "Marcos Líder" in pagina
+
+    def test_convidado_aprovado_aparece_com_telefone(self, cliente, caminho):
+        pid, d = primeiro_da_fila(caminho, "Paula Supervisora")
+        lider = lider_da_celula(caminho, d.celula)
+        with Banco(caminho) as banco:
+            convidado, _ = banco.convidado(d.convidado_id)
+        assert convidado.nome not in cliente.get(f"/lider/{lider}").text  # Antes da aprovação.
+
+        cliente.post(f"/direcionamentos/{d.id}/aprovar", data={"por": pid})
+        pagina = cliente.get(f"/lider/{lider}").text
+        assert convidado.nome in pagina
+        assert f'href="tel:{convidado.telefone}"' in pagina
+        assert "aprovado há menos de 1 hora" in pagina
+
+    def test_informar_acompanhamento(self, cliente, caminho):
+        lider = lider_da_celula(caminho, "C01")
+        pagina = cliente.get(f"/lider/{lider}").text
+        assert "Acompanhamento de" in pagina
+        pagina = cliente.post(
+            "/celulas/C01/acompanhamento", data={"por": lider, "membros": "14", "precisa_de": "feminino"}
+        ).text
+        assert "Acompanhamento da C01 salvo" in pagina
+        assert 'value="14"' in pagina and 'value="feminino" checked' in pagina
+        with Banco(caminho) as banco:
+            mensal = banco.ultimos_acompanhamentos()["C01"]
+        assert (mensal.membros_ativos, mensal.precisa_de.value) == (14, "feminino")
+
+    @pytest.mark.parametrize("membros", ["", "doze", "-3", "999"])
+    def test_membros_invalidos(self, cliente, caminho, membros):
+        lider = lider_da_celula(caminho, "C01")
+        pagina = cliente.post("/celulas/C01/acompanhamento", data={"por": lider, "membros": membros}).text
+        assert "Informe quantos membros ativos" in pagina
+
+    def test_outro_lider_nao_informa(self, cliente, caminho):
+        outro = lider_da_celula(caminho, "C02")
+        pagina = cliente.post("/celulas/C01/acompanhamento", data={"por": outro, "membros": "10"}).text
+        assert "Só o líder da célula" in pagina
+
+    def test_supervisor_que_nao_lidera_nao_tem_tela(self, cliente, caminho):
+        pid, _ = primeiro_da_fila(caminho, "Paula Supervisora")
+        assert cliente.get(f"/lider/{pid}").status_code == 404

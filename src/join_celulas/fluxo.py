@@ -18,9 +18,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import date
 
 from .banco import Banco, Direcionamento, Situacao
-from .modelo import Acompanhamento, Celula, Convidado, Pessoa
+from .modelo import Acompanhamento, Celula, Convidado, Pessoa, Sexo
 from .pontuacao import Sugestao, sugerir
 from .simulacao import Localiza, simular
 
@@ -35,6 +36,14 @@ class MotivoObrigatorio(ValueError):
 
 class CelulaNaoPermitida(ValueError):
     """A célula escolhida não serve para este convidado."""
+
+
+class MembrosInvalidos(ValueError):
+    pass
+
+
+# Uma célula passa de 12 e se multiplica; 200 só barra o erro de digitação.
+MAXIMO_DE_MEMBROS = 200
 
 
 @dataclass(frozen=True)
@@ -139,6 +148,28 @@ def trocar(
         banco.mudar_situacao(novo, Situacao.APROVADO, por=supervisor, observacao=f"escolhida por {supervisor.nome}")
     return Encaminhamento(novo, codigo, aprovado=mesmo)
 
+
+
+def informar_acompanhamento(
+    banco: Banco, codigo: str, lider: Pessoa, membros_ativos: int, precisa_de: Sexo | None
+) -> Acompanhamento:
+    """O acompanhamento do mês corrente, informado pelo líder da célula.
+
+    Só o líder informa: o auxiliar vê os convidados, mas o retrato da
+    célula é responsabilidade de quem a lidera. Informar de novo no mesmo
+    mês corrige o anterior.
+    """
+    celula = banco.celula(codigo)
+    if celula is None:
+        raise KeyError(codigo)
+    if celula.lider.telefone != lider.telefone:
+        raise SemPermissao(f"{lider.nome} não lidera a célula {codigo}")
+    if not 0 <= membros_ativos <= MAXIMO_DE_MEMBROS:
+        raise MembrosInvalidos(f"membros ativos vai de 0 a {MAXIMO_DE_MEMBROS}")
+    hoje = banco.agora()
+    acompanhamento = Acompanhamento(codigo, date(hoje.year, hoje.month, 1), membros_ativos, precisa_de)
+    banco.registrar_acompanhamento(acompanhamento)
+    return acompanhamento
 
 
 @dataclass
