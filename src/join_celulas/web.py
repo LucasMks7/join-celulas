@@ -102,11 +102,11 @@ _RECADOS = {
     "aprovado": ("ok", "Aprovado. O líder será avisado."),
     "recusado": ("ok", "Recusado. O convidado seguiu para a próxima sugestão: {celula}."),
     "recusado_join": ("ok", "Recusado. Não havia outra sugestão: o convidado foi para a fila do Join."),
-    "trocado_aprovado": ("ok", "Trocado e já aprovado na {celula}, que também é sua."),
-    "trocado": ("ok", "Trocado. A {celula} é de outro supervisor e foi para a fila dele."),
+    "trocado_aprovado": ("ok", "Trocado e já aprovado na {celula}, que também é da sua rede."),
+    "trocado": ("ok", "Trocado. A {celula} é de outra rede e foi para os supervisores de lá."),
     "motivo": ("erro", "Diga o motivo: é com ele que a equipe ajusta as sugestões."),
     "nao_permitida": ("erro", "Essa célula não serve para este convidado ou já foi tentada."),
-    "sem_permissao": ("erro", "Este convidado não está numa célula que você supervisiona."),
+    "sem_permissao": ("erro", "Este convidado não está numa rede que você supervisiona."),
     "ja_decidido": ("erro", "Alguém já decidiu sobre este convidado."),
 }
 
@@ -237,7 +237,7 @@ def _cartao(banco: Banco, d: Direcionamento, pessoa_id: int, agora: datetime) ->
     sugestoes = banco.sugestoes(d.convidado_id)
     posicao = next((i for i, (c, _, _) in enumerate(sugestoes, 1) if c == d.celula), None)
     motivo = next((m for c, _, m in sugestoes if c == d.celula), None)
-    ordem = f"{posicao}ª sugestão de {len(sugestoes)}" if posicao else "escolhida por outro supervisor"
+    ordem = f"{posicao}ª sugestão de {len(sugestoes)}" if posicao else "escolhida por um supervisor de outra rede"
 
     anteriores = [x for x in banco.direcionamentos_do_convidado(d.convidado_id) if x.id != d.id]
     historico = "".join(

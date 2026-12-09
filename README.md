@@ -6,7 +6,7 @@ Direciona os convidados de uma igreja para a célula certa, em minutos.
 
 Depois do culto, a equipe de integração recebe os visitantes e anota os dados de cada um. Hoje, alguém lê esses cadastros e escolhe à mão a célula de cada pessoa. Este programa sugere as células mais adequadas, explica o motivo, deixa a equipe aprovar com um clique e avisa o líder com a mensagem pronta.
 
-> **Em construção.** Já funcionam a sugestão das células, com o motivo, e a tela do supervisor: o convidado cai na fila de quem supervisiona a melhor célula, e ele aprova, troca ou recusa. Próximas: a tela do líder, com o acompanhamento do mês, e a do Join.
+> **Em construção.** Já funcionam a sugestão das células, com o motivo, e a tela do supervisor: o convidado cai na fila dos supervisores da rede da melhor célula, e qualquer um deles aprova, troca ou recusa. Próximas: a tela do líder, com o acompanhamento do mês, e a do Join.
 
 ### Banco de dados
 
@@ -29,13 +29,13 @@ join-celulas carregar exemplos/convidados.csv exemplos/celulas.csv --acompanhame
 join-celulas servir --banco demo.db
 ```
 
-`carregar` importa as células e os convidados, sugere e põe cada convidado novo na fila do supervisor da melhor célula. Rodar de novo não duplica ninguém. `servir` abre a tela em `http://127.0.0.1:8000`, pensada para o celular. Para cada convidado, o supervisor:
+`carregar` importa as células e os convidados, sugere e põe cada convidado novo na fila da rede da melhor célula. **Qualquer supervisor da rede decide**; quem aparece como supervisor de uma célula na planilha passa a supervisionar a rede dela. Rodar de novo não duplica ninguém. `servir` abre a tela em `http://127.0.0.1:8000`, pensada para o celular. Para cada convidado, o supervisor:
 
 - **aprova** com um clique;
-- **escolhe outra célula**, entre as que passam nos filtros e ainda não foram tentadas. Se ela também for dele, já sai aprovada; senão, vai para o supervisor dela;
-- **recusa**, com motivo obrigatório. O convidado segue sozinho para a próxima sugestão, que pode ser de outro supervisor. Sem próxima, vai para a fila do Join.
+- **escolhe outra célula**, entre as que passam nos filtros e ainda não foram tentadas. Se ela for da mesma rede, já sai aprovada; senão, vai para os supervisores da rede dela;
+- **recusa**, com motivo obrigatório. O convidado segue sozinho para a próxima sugestão, que pode ser de outra rede. Sem próxima, vai para a fila do Join.
 
-Quem recebe o convidado vê o histórico ("C03 recusada: célula em pausa até janeiro"). A fila do Join também recebe quem não tem célula compatível e quem foi para uma célula sem supervisor. O supervisor não vê o telefone do convidado: não precisa dele para decidir, e quem liga é o líder.
+Quem recebe o convidado vê o histórico ("C03 recusada: célula em pausa até janeiro"). A fila do Join também recebe quem não tem célula compatível e quem foi para uma célula cuja rede não tem supervisor. O supervisor não vê o telefone do convidado: não precisa dele para decidir, e quem liga é o líder.
 
 As regras ficam em `fluxo.py`, testadas sem navegador; a tela (`web.py`, FastAPI com formulários HTML, sem JavaScript) só traduz cada clique numa chamada. **Ainda não há login:** quem usa escolhe o próprio nome, por isso o servidor só aceita conexões deste computador. O acesso por papel vem antes de qualquer uso real.
 

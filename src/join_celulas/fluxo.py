@@ -7,11 +7,11 @@ líder e do Join usam as mesmas regras.
 O caminho:
 
 1. `encaminhar` manda o convidado para a primeira sugestão ainda não
-   tentada. Ela cai na fila do supervisor daquela célula.
+   tentada. Ela cai na fila dos supervisores da rede daquela célula.
 2. O supervisor `aprova` (um clique), `troca` por outra célula que passe
    nos filtros, ou `recusa` com um motivo.
 3. Na recusa, o convidado segue para a próxima sugestão, que pode ser de
-   outro supervisor. Sem próxima, vai para a fila do Join.
+   outra rede. Sem próxima, vai para a fila do Join.
 """
 
 from __future__ import annotations
@@ -65,10 +65,9 @@ def _conferir(banco: Banco, direcionamento_id: int, supervisor: Pessoa) -> tuple
     direcionamento = banco.direcionamento(direcionamento_id)
     if direcionamento is None:
         raise KeyError(direcionamento_id)
-    celula = banco.celula(direcionamento.celula)
-    if celula is None or celula.supervisor is None or celula.supervisor.telefone != supervisor.telefone:
-        raise SemPermissao(f"{supervisor.nome} não supervisiona a célula {direcionamento.celula}")
-    return direcionamento, celula
+    if not banco.pode_decidir(supervisor.telefone, direcionamento.celula):
+        raise SemPermissao(f"{supervisor.nome} não supervisiona a célula {direcionamento.celula} nem a rede dela")
+    return direcionamento, banco.celula(direcionamento.celula)
 
 
 def _motivo(motivo: str | None) -> str:
@@ -120,8 +119,9 @@ def trocar(
 ) -> Encaminhamento:
     """O supervisor escolhe outra célula para o convidado.
 
-    Se ele também supervisiona a escolhida, ela já sai aprovada: não faz
-    sentido ele aprovar a própria escolha. Senão, vai para o supervisor dela.
+    Se ele também pode decidir pela escolhida (mesma rede), ela já sai
+    aprovada: não faz sentido ele aprovar a própria escolha. Senão, vai
+    para os supervisores da rede dela.
     """
     direcionamento, _ = _conferir(banco, direcionamento_id, supervisor)
     texto = _motivo(motivo)
@@ -134,7 +134,7 @@ def trocar(
         direcionamento_id, Situacao.RECUSADO, por=supervisor, observacao=f"trocada pela {codigo}: {texto}"
     )
     novo = banco.direcionar(direcionamento.convidado_id, codigo)
-    mesmo = escolhida.supervisor is not None and escolhida.supervisor.telefone == supervisor.telefone
+    mesmo = banco.pode_decidir(supervisor.telefone, escolhida.codigo)
     if mesmo:
         banco.mudar_situacao(novo, Situacao.APROVADO, por=supervisor, observacao=f"escolhida por {supervisor.nome}")
     return Encaminhamento(novo, codigo, aprovado=mesmo)

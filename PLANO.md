@@ -63,6 +63,7 @@ O endereço pode ser de casa, do trabalho ou perto da sede: a pessoa escolhe ond
 - **Núcleo em Python, sem servidor no começo.** As regras ficam numa biblioteca testada, usada primeiro pela linha de comando. Com supervisores e líderes usando, o programa vira um site hospedado (etapa C).
 - **Não depender das respostas da igreja.** Pedido do Lucas (09/12): fazer a melhor versão possível qualquer que seja o cenário. Cada ponto incerto tem um caminho que funciona sozinho, listado em "Cenários cobertos".
 - **Banco:** SQLite com SQL escrito à mão. Se o programa for hospedado para várias pessoas usarem, PostgreSQL.
+- **Supervisão por rede** (decidido em 09/12): qualquer supervisor da rede aprova o convidado de qualquer célula dela. Tabela `supervisores_da_rede` (migração 2); o supervisor anotado numa célula passa a supervisionar a rede.
 - **Interface:** FastAPI com HTML e CSS montados no servidor e formulários comuns, sem framework (sessão 69). Funciona sem JavaScript em qualquer celular; JavaScript só onde fizer falta. As regras ficam em `fluxo.py`, e a tela só as chama.
 - **Desenho das telas no Figma** (pedido em 09/12), modelado a partir das regras já testadas: supervisor, líder e Join.
 - **Localização (medida na sessão 63, [docs/localizacao.md](docs/localizacao.md)):** CEP na AwesomeAPI (erro mediano de 20 m), depois rua sem número no Nominatim, depois só o bairro (erro mediano de 750 m). A BrasilAPI ficou de fora: devolveu o centro da cidade para 29 de 30 CEPs. Saem só CEP, rua sem número, bairro e cidade, com cache local.

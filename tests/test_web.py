@@ -81,10 +81,13 @@ class TestDecisoes:
         assert "Alguém já decidiu" in pagina
 
     def test_outro_supervisor_nao_aprova(self, cliente, caminho):
-        _, d = primeiro_da_fila(caminho, "Paula Supervisora")
+        # Um convidado da Rede Azul, que só a Paula supervisiona.
+        with Banco(caminho) as banco:
+            paula = next(p for _, p, _, _ in banco.supervisores() if p.nome == "Paula Supervisora")
+            d = next(x for x in banco.fila_do_supervisor(paula.telefone) if banco.celula(x.celula).rede == "Rede Azul")
         roberto, _ = primeiro_da_fila(caminho, "Roberto Supervisor")
         pagina = cliente.post(f"/direcionamentos/{d.id}/aprovar", data={"por": roberto}).text
-        assert "não está numa célula que você supervisiona" in pagina
+        assert "não está numa rede que você supervisiona" in pagina
         assert situacao(caminho, d.id).situacao is Situacao.AGUARDANDO_SUPERVISOR
 
     def test_recusar_sem_motivo(self, cliente, caminho):

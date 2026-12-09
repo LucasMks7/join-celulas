@@ -110,7 +110,30 @@ MIGRACOES: list[str] = [
     );
     CREATE INDEX direcionamentos_por_celula ON direcionamentos (celula, situacao);
     """,
+    # 2: o supervisor cuida da rede inteira (decidido em 09/12): qualquer
+    # supervisor da rede aprova o convidado de qualquer célula dela. Quem
+    # já supervisionava uma célula passa a supervisionar a rede dela.
+    """
+    CREATE TABLE supervisores_da_rede (
+        rede_id INTEGER NOT NULL REFERENCES redes(id) ON DELETE CASCADE,
+        pessoa_id INTEGER NOT NULL REFERENCES pessoas(id),
+        PRIMARY KEY (rede_id, pessoa_id)
+    );
+    INSERT INTO supervisores_da_rede (rede_id, pessoa_id)
+        SELECT DISTINCT rede_id, supervisor_id FROM celulas
+        WHERE rede_id IS NOT NULL AND supervisor_id IS NOT NULL;
+    """,
 ]
+
+# Quem pode decidir sobre a célula `c`: os supervisores da rede dela e,
+# se houver, o supervisor anotado na própria célula. `:telefone` é quem pergunta.
+_PODE_DECIDIR = """(
+    c.supervisor_id = (SELECT id FROM pessoas WHERE telefone = :telefone)
+    OR c.rede_id IN (
+        SELECT sr.rede_id FROM supervisores_da_rede sr
+        JOIN pessoas p ON p.id = sr.pessoa_id
+        WHERE p.telefone = :telefone)
+)"""
 
 # O mesmo telefone dentro deste prazo é a mesma visita: quem preencheu o
 # formulário duas vezes não vira dois convidados.
@@ -253,30 +276,46 @@ class Banco:
         linha = self._con.execute("SELECT * FROM pessoas WHERE id = ?", (pessoa_id,)).fetchone()
         return Pessoa(linha["nome"], linha["telefone"], linha["email"]) if linha else None
 
+    def adicionar_supervisor_da_rede(self, rede: str, pessoa: Pessoa) -> None:
+        """Para a rede que tem supervisor, mas nenhuma célula com ele anotado."""
+        rede_id = self.salvar_rede(rede)
+        pessoa_id = self.salvar_pessoa(pessoa)
+        with self._con:
+            self._con.execute(
+                "INSERT OR IGNORE INTO supervisores_da_rede (rede_id, pessoa_id) VALUES (?, ?)",
+                (rede_id, pessoa_id),
+            )
+
     def supervisores(self) -> list[tuple[int, Pessoa, tuple[str, ...], int]]:
         """(id, pessoa, redes, convidados aguardando), em ordem de nome."""
         linhas = self._con.execute(
-            """SELECT p.id, p.nome, p.telefone, p.email,
-                      GROUP_CONCAT(DISTINCT r.nome) AS redes,
-                      (SELECT COUNT(*) FROM direcionamentos d
-                         JOIN celulas c2 ON c2.codigo = d.celula
-                        WHERE c2.supervisor_id = p.id AND d.situacao = ?) AS aguardando
-               FROM pessoas p
+            """SELECT p.id, p.nome, p.telefone, p.email, r.nome AS rede FROM pessoas p
+               JOIN supervisores_da_rede sr ON sr.pessoa_id = p.id
+               JOIN redes r ON r.id = sr.rede_id
+               UNION
+               SELECT p.id, p.nome, p.telefone, p.email, r.nome FROM pessoas p
                JOIN celulas c ON c.supervisor_id = p.id
                LEFT JOIN redes r ON r.id = c.rede_id
-               GROUP BY p.id
-               ORDER BY p.nome""",
-            (Situacao.AGUARDANDO_SUPERVISOR.value,),
-        )
-        return [
-            (
-                linha["id"],
-                Pessoa(linha["nome"], linha["telefone"], linha["email"]),
-                tuple(sorted((linha["redes"] or "").split(","))) if linha["redes"] else (),
-                linha["aguardando"],
+               ORDER BY 2, 5"""
+        ).fetchall()
+        pessoas: dict[int, tuple[Pessoa, list[str]]] = {}
+        for linha in linhas:
+            pessoa, redes = pessoas.setdefault(
+                linha["id"], (Pessoa(linha["nome"], linha["telefone"], linha["email"]), [])
             )
-            for linha in linhas
+            if linha["rede"] and linha["rede"] not in redes:
+                redes.append(linha["rede"])
+        return [
+            (pid, pessoa, tuple(redes), len(self.fila_do_supervisor(pessoa.telefone)))
+            for pid, (pessoa, redes) in pessoas.items()
         ]
+
+    def pode_decidir(self, telefone: str, codigo: str) -> bool:
+        """Se a pessoa supervisiona a célula, direto ou pela rede dela."""
+        return self._con.execute(
+            f"SELECT 1 FROM celulas c WHERE c.codigo = :codigo AND {_PODE_DECIDIR}",
+            {"codigo": codigo, "telefone": telefone},
+        ).fetchone() is not None
 
     # --- Células ----------------------------------------------------------
 
@@ -316,6 +355,11 @@ class Banco:
                 f"ON CONFLICT (codigo) DO UPDATE SET {atualizar}",
                 valores,
             )
+            if rede_id is not None and supervisor_id is not None:
+                self._con.execute(
+                    "INSERT OR IGNORE INTO supervisores_da_rede (rede_id, pessoa_id) VALUES (?, ?)",
+                    (rede_id, supervisor_id),
+                )
             self._con.execute("DELETE FROM auxiliares WHERE celula = ?", (celula.codigo,))
             self._con.executemany(
                 "INSERT INTO auxiliares (celula, pessoa_id) VALUES (?, ?)",
@@ -570,6 +614,7 @@ class Banco:
             """SELECT d.convidado_id, d.celula FROM direcionamentos d
                JOIN celulas c ON c.codigo = d.celula
                WHERE d.situacao = ? AND c.supervisor_id IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM supervisores_da_rede sr WHERE sr.rede_id = c.rede_id)
                ORDER BY d.criado_em, d.id""",
             (Situacao.AGUARDANDO_SUPERVISOR.value,),
         )
@@ -581,18 +626,17 @@ class Banco:
                 fila.append((linha["id"], f"{recusas} {plural}, sem outra opção"))
             else:
                 fila.append((linha["id"], "sem sugestão"))
-        fila += [(linha["convidado_id"], f"a célula {linha['celula']} não tem supervisor") for linha in sem_supervisor]
+        fila += [(linha["convidado_id"], f"nem a célula {linha['celula']} nem a rede dela têm supervisor") for linha in sem_supervisor]
         return fila
 
     def fila_do_supervisor(self, telefone: str) -> list[Direcionamento]:
-        """O que espera a aprovação de quem supervisiona a célula, do mais antigo ao mais novo."""
+        """O que espera a aprovação nas células e redes da pessoa, do mais antigo ao mais novo."""
         linhas = self._con.execute(
-            """SELECT d.* FROM direcionamentos d
-               JOIN celulas c ON c.codigo = d.celula
-               JOIN pessoas s ON s.id = c.supervisor_id
-               WHERE s.telefone = ? AND d.situacao = ?
-               ORDER BY d.criado_em, d.id""",
-            (telefone, Situacao.AGUARDANDO_SUPERVISOR.value),
+            f"""SELECT d.* FROM direcionamentos d
+                JOIN celulas c ON c.codigo = d.celula
+                WHERE d.situacao = :aguardando AND {_PODE_DECIDIR}
+                ORDER BY d.criado_em, d.id""",
+            {"telefone": telefone, "aguardando": Situacao.AGUARDANDO_SUPERVISOR.value},
         )
         return [_direcionamento(linha) for linha in linhas]
 

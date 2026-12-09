@@ -82,6 +82,19 @@ class TestMigracoes:
         with Banco(arquivo) as b:
             assert b.redes() == ["Rede Azul"]
 
+    def test_migracao_2_leva_os_supervisores_das_celulas_para_a_rede(self, tmp_path):
+        arquivo = tmp_path / "join.db"
+        with Banco(arquivo) as b:
+            b.salvar_celula(CELULA, LOCAL)
+        # Volta o arquivo para a versão 1: a supervisora só anotada na célula.
+        con = sqlite3.connect(arquivo)
+        con.executescript("DROP TABLE supervisores_da_rede; PRAGMA user_version = 1;")
+        con.close()
+        with Banco(arquivo) as b:
+            assert b.versao == 2
+            [(_, pessoa, redes, _)] = b.supervisores()
+            assert pessoa.nome == SUPERVISORA.nome and redes == ("Rede Azul",)
+
     def test_migracao_com_erro_nao_deixa_nada_pela_metade(self, tmp_path, monkeypatch):
         arquivo = tmp_path / "join.db"
         Banco(arquivo).fechar()
