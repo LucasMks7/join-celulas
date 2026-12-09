@@ -6,7 +6,7 @@ Direciona os convidados de uma igreja para a célula certa, em minutos.
 
 Depois do culto, a equipe de integração recebe os visitantes e anota os dados de cada um. Hoje, alguém lê esses cadastros e escolhe à mão a célula de cada pessoa. Este programa sugere as células mais adequadas, explica o motivo, deixa a equipe aprovar com um clique e avisa o líder com a mensagem pronta.
 
-> **Em construção.** Até aqui: ler e conferir as planilhas de convidados e de células. O plano completo está em [PLANO.md](PLANO.md).
+> **Em construção.** Até aqui: ler e conferir as planilhas de convidados e de células, e localizar cada endereço. O plano completo está em [PLANO.md](PLANO.md).
 
 ## Como a sugestão vai funcionar
 
@@ -59,7 +59,19 @@ Uma linha por célula, com os cabeçalhos de [exemplos/celulas.csv](exemplos/cel
 | `lider_nome`, `lider_telefone`, `lider_email` | | Nome e telefone obrigatórios |
 | `supervisor_nome`, `supervisor_telefone`, `supervisor_email` | | Opcional; com nome, precisa de telefone |
 
-Todas as pessoas, telefones e endereços dos exemplos são inventados.
+Todas as pessoas, telefones e endereços dos exemplos são inventados. Células acontecem de segunda a sexta; sábado e domingo são recusados.
+
+### Localização
+
+`join_celulas.localizacao.Localizador` transforma o endereço em coordenadas pela fonte mais precisa que responder: CEP, depois rua sem número, depois só o bairro. A escolha das fontes veio de uma medição com 30 CEPs públicos ([docs/localizacao.md](docs/localizacao.md)):
+
+| Fonte | Erro mediano | Tempo |
+| --- | --- | --- |
+| CEP na AwesomeAPI | 20 m | 0,07 s |
+| Só o bairro, no Nominatim | 750 m | 0,7 s |
+| CEP na BrasilAPI (descartada) | 14,7 km | 2,3 s |
+
+Saem do computador só o CEP, o nome da rua sem número, o bairro e a cidade. As respostas ficam num cache local, e o limite de um pedido por segundo do Nominatim é respeitado. Os dados de mapa são © colaboradores do OpenStreetMap (ODbL).
 
 ## Rodar os testes
 

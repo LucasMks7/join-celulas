@@ -46,10 +46,11 @@ O endereço pode ser de casa, do trabalho ou perto da sede: a pessoa escolhe ond
 ## Decisões
 
 - **Núcleo em Python, sem servidor no começo.** As regras ficam numa biblioteca testada, usada primeiro pela linha de comando.
-- **Entrada por CSV.** A plataforma atual quase certamente exporta planilha; a integração direta só entra se ela oferecer API ou webhook (a verificar com a igreja).
+- **Não depender das respostas da igreja.** Pedido do Lucas (09/12): fazer a melhor versão possível qualquer que seja o cenário. Cada ponto incerto tem um caminho que funciona sozinho, listado em "Cenários cobertos".
 - **Banco:** SQLite com SQL escrito à mão. Se o programa for hospedado para várias pessoas usarem, PostgreSQL.
 - **Interface:** FastAPI com HTML, CSS e JavaScript, sem framework, como no typelead.
-- **Localização:** CEP e bairro viram coordenadas. A fonte será medida na sessão 63 (BrasilAPI, ViaCEP, Nominatim ou tabela própria de bairros). Envia-se só CEP e bairro, nunca nome nem telefone.
+- **Localização (medida na sessão 63, [docs/localizacao.md](docs/localizacao.md)):** CEP na AwesomeAPI (erro mediano de 20 m), depois rua sem número no Nominatim, depois só o bairro (erro mediano de 750 m). A BrasilAPI ficou de fora: devolveu o centro da cidade para 29 de 30 CEPs. Saem só CEP, rua sem número, bairro e cidade, com cache local.
+- **Células só de segunda a sexta.** Não há célula no fim de semana; a planilha recusa sábado e domingo.
 - **Aviso ao líder:** link do WhatsApp com a mensagem pronta (`wa.me`), sem API paga. E-mail opcional.
 - **IA paga:** nenhuma. As regras são simples, explicáveis e testadas.
 
@@ -84,9 +85,9 @@ Se nenhuma célula passar nos filtros, o convidado vai para a fila de "direciona
 
 | Risco | O que fazer |
 | --- | --- |
-| A plataforma atual não exportar os dados | Perguntar à igreja; em último caso, o Join cadastra direto no nosso formulário |
+| A plataforma atual não exportar os dados | O Join cadastra direto no formulário do próprio programa |
 | A igreja não ter a lista de células com endereço, dia e público | Montar a planilha de células junto com a liderança antes do piloto |
-| Endereço digitado errado ou incompleto | Usar CEP, depois bairro e cidade; sem localização, vai para a fila manual |
+| Endereço digitado errado ou incompleto | CEP, depois rua sem número, depois bairro; CEP de outra cidade é recusado; sem localização, vai para a fila manual |
 | Dados pessoais vazarem | Nada real no repositório; acesso por papel; só o necessário para cada líder; apagar o que não for mais usado |
 | Sugestão ruim afastar o convidado | Revisão humana até medir a taxa de acerto |
 | O projeto crescer antes de ser usado | Primeiro a linha de comando com um CSV; a tela só depois de a sugestão fazer sentido para a equipe |
@@ -105,14 +106,19 @@ Se nenhuma célula passar nos filtros, o convidado vai para a fila de "direciona
 - Do cadastro do convidado à mensagem pronta para o líder, menos de 1 minuto de trabalho humano.
 - O painel mostra quanto tempo cada convidado esperou pelo primeiro contato.
 
-## Perguntas para a igreja
+## Cenários cobertos
 
-1. A plataforma do formulário exporta os convidados (CSV, planilha) ou tem API?
-2. Existe uma lista das células com endereço, dia, horário, público e líder? Em que formato?
-3. Como a pessoa que direciona decide hoje? Que critérios usa além do endereço?
-4. Como o líder é avisado hoje e como se sabe que ele fez o contato?
-5. Quantos convidados chegam por semana e quantas células existem?
-6. Quem na igreja pode autorizar o uso dos dados e ser o responsável por eles?
+O programa não espera respostas da igreja. Para cada dúvida, há um caminho que funciona sozinho:
+
+| Se a igreja... | O programa |
+| --- | --- |
+| Exporta os convidados em planilha | Lê o CSV como vier: cabeçalhos do formulário, `;` ou `,`, acentos do Excel |
+| Não exporta, ou exporta mal | Tem o próprio formulário de cadastro no painel do Join |
+| Tem API ou webhook na plataforma | Um adaptador fino transforma o envio em convidado; o núcleo não muda |
+| Não tem lista de células pronta | A planilha modelo e o cadastro pela tela montam a lista uma vez |
+| Usa critérios além do endereço | Os pesos ficam num lugar só e mudam sem mexer nas regras |
+| Não sabe se o líder fez contato | O líder confirma por um link na própria mensagem |
+| Ainda não autorizou dados reais | Tudo roda com dados fictícios; dado real só entra no piloto, com autorização |
 
 ## Depois da v1.0
 
